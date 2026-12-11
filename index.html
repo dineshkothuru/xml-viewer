@@ -1,0 +1,1917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- No network access at all: the file you open never leaves this computer. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'">
+<title>XML Viewer</title>
+<style>
+:root{
+  --bg:#ffffff; --fg:#1d2130; --muted:#6b7183; --line:#e6e8ef; --soft:#f3f4f9; --hover:#f6f7fc;
+  --accent:#4f46e5; --accent-soft:#eef0ff; --sel:#e3e7ff; --hit:#fff3bf; --hitcur:#ffd43b;
+  --tag:#3442c9; --attr:#a15c00; --val:#0b7a4b; --txt:#1d2130; --cm:#8b90a0; --cd:#a1438a; --pi:#7c3aed; --bad:#d92d20;
+  --mono: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+  --shadow: 0 18px 50px rgba(20,24,40,.16);
+}
+[data-theme=dark]{
+  --bg:#0f1117; --fg:#e6e8ef; --muted:#8a90a2; --line:#252a38; --soft:#1a1e29; --hover:#161a24;
+  --accent:#8b93ff; --accent-soft:#1f2446; --sel:#262d5c; --hit:#4a3d0c; --hitcur:#7d640c;
+  --tag:#93a4ff; --attr:#e8ad63; --val:#5fd3a0; --txt:#e6e8ef; --cm:#6f7687; --cd:#e48ad0; --pi:#b69cff; --bad:#ff6b5e;
+  --shadow: 0 18px 50px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--fg);background:var(--bg);display:flex;flex-direction:column;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--accent);text-decoration:none;cursor:pointer}
+a:hover{text-decoration:underline}
+
+/* top bar */
+.top{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;font-weight:650;font-size:14.5px;letter-spacing:-.01em;white-space:nowrap;margin-right:4px}
+.logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#6366f1,#a855f7);color:#fff;display:grid;place-items:center;font:700 11px var(--mono);box-shadow:0 4px 12px rgba(99,102,241,.35)}
+.btn{height:32px;padding:0 12px;border:1px solid var(--line);background:var(--bg);border-radius:9px;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-weight:550}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{filter:brightness(1.08);color:#fff}
+.btn svg{width:15px;height:15px}
+.icon-btn{width:32px;height:32px;border:1px solid var(--line);background:var(--bg);border-radius:9px;display:grid;place-items:center}
+.icon-btn:hover{border-color:var(--accent);color:var(--accent)}
+.icon-btn svg{width:16px;height:16px}
+.search{flex:6 1 460px;min-width:280px;max-width:780px;display:flex;align-items:center;gap:3px;height:36px;border:1px solid var(--line);border-radius:11px;padding:0 4px;background:var(--bg);position:relative}
+.search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.sicon{width:16px;height:16px;color:var(--muted);margin:0 2px 0 6px;flex-shrink:0}
+.search:focus-within .sicon{color:var(--accent)}
+.search select{border:0;background:var(--accent-soft);color:var(--accent);font-weight:650;border-radius:7px;height:28px;padding:0 6px;outline:none}
+.search input{flex:1;min-width:60px;border:0;outline:0;background:transparent;font:13px var(--mono);height:32px;padding:0 6px}
+.opt{height:28px;min-width:30px;padding:0 7px;border:0;background:transparent;border-radius:7px;color:var(--muted);font:600 12px var(--mono);white-space:nowrap;flex-shrink:0}
+.opt:hover{background:var(--soft)}
+.opt.on{background:var(--accent-soft);color:var(--accent)}
+.opt.txt{font:600 12px system-ui,sans-serif}
+.hitinfo{color:var(--muted);font-size:12px;white-space:nowrap;padding:0 4px;font-variant-numeric:tabular-nums}
+.sep{width:1px;height:18px;background:var(--line);margin:0 2px}
+.pop{position:absolute;top:40px;right:60px;z-index:30;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:8px;min-width:220px}
+.pop label{display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:8px;cursor:pointer}
+.pop label:hover{background:var(--hover)}
+.pop input{accent-color:var(--accent);width:15px;height:15px}
+.pop .hint{color:var(--muted);font-size:11.5px;padding:6px 8px 2px;border-top:1px solid var(--line);margin-top:4px;line-height:1.4}
+.grow{flex:1}
+
+/* second bar */
+.bar2{display:flex;align-items:center;gap:2px;padding:0 10px;border-bottom:1px solid var(--line);height:40px;flex-shrink:0}
+.tab{height:40px;border:0;background:none;padding:0 13px;color:var(--muted);font-weight:600;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab:hover{color:var(--fg)}
+.tab.on{color:var(--fg);border-bottom-color:var(--accent)}
+.tools{margin-left:auto;display:flex;gap:5px;align-items:center;color:var(--muted);font-size:12px}
+.chip{height:26px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font-size:12px;font-weight:550}
+.chip:hover{border-color:var(--accent);color:var(--accent)}
+
+/* main */
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 7px var(--side,420px)}
+.left{position:relative;min-width:0;min-height:0}
+.view{position:absolute;inset:0;display:none;flex-direction:column}
+.view.on{display:flex}
+.vscroll{flex:1;overflow:auto;position:relative;outline:none;min-height:0}
+.vspacer{position:relative;min-width:100%}
+.vrows{position:absolute;left:0;right:0;top:0;will-change:transform}
+.splitter{cursor:col-resize;position:relative}
+.splitter::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:1px;background:var(--line)}
+.splitter:hover::after,.splitter.drag::after{background:var(--accent);width:2px;left:2.5px}
+
+/* tree rows */
+.row{height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:12.5px/22px var(--mono);padding-right:14px;cursor:default}
+.row:hover{background:var(--hover)}
+.row.hit{background:var(--hit)}
+.row.hitcur{background:var(--hitcur)}
+.row.sel{background:var(--sel);box-shadow:inset 3px 0 0 var(--accent)}
+.tw{display:inline-block;width:18px;height:22px;vertical-align:top;text-align:center;color:var(--muted)}
+.tw.c,.tw.o{cursor:pointer}
+.tw i{display:inline-block;width:6px;height:6px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-45deg);margin-top:8px;transition:transform .12s}
+.tw.o i{transform:rotate(45deg);margin-top:6px}
+.tw.c:hover,.tw.o:hover{color:var(--accent)}
+.tn{color:var(--tag)} .an{color:var(--attr)} .av{color:var(--val)} .tx{color:var(--txt)} .p{color:var(--muted)}
+.cm{color:var(--cm);font-style:italic} .cd{color:var(--cd)} .pi{color:var(--pi)}
+.cnt{margin-left:9px;font:600 10.5px system-ui,sans-serif;color:var(--muted);background:var(--soft);border-radius:999px;padding:1px 7px;vertical-align:1px}
+.bad{margin-left:8px;font:600 10.5px system-ui,sans-serif;color:var(--bad);border:1px solid var(--bad);border-radius:999px;padding:0 6px;vertical-align:1px}
+
+/* side panel */
+.side{display:flex;flex-direction:column;min-height:0;min-width:0}
+.side-tabs{display:flex;gap:2px;padding:0 8px;border-bottom:1px solid var(--line);height:40px;flex-shrink:0}
+.side-body{flex:1;overflow:auto;padding:16px 18px 30px;min-height:0}
+#results{padding:0;display:flex;flex-direction:column}
+.badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:11px;line-height:17px;margin-left:4px}
+.muted{color:var(--muted)}
+.crumbs{font:12px var(--mono);color:var(--muted);word-break:break-all;line-height:1.7}
+.crumbs a{color:var(--muted)} .crumbs a:hover{color:var(--accent)}
+.crumbs b{color:var(--fg);font-weight:600}
+.dtitle{display:flex;align-items:center;gap:10px;margin:10px 0 14px}
+.dtitle h2{margin:0;font:600 18px var(--mono);color:var(--tag);word-break:break-all}
+.pill{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:3px 7px}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-bottom:14px}
+.facts div{border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.facts span{display:block;color:var(--muted);font-size:11px}
+.facts b{font-size:15px;font-weight:650;font-variant-numeric:tabular-nums}
+.actions{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px}
+.actions button{height:28px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:12px;font-weight:550}
+.actions button:hover{border-color:var(--accent);color:var(--accent)}
+.side h3{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:18px 0 8px;font-weight:700}
+table.attrs{width:100%;border-collapse:collapse;font:12px var(--mono)}
+table.attrs td{border-top:1px solid var(--line);padding:6px 6px;vertical-align:top;word-break:break-all}
+table.attrs td:first-child{color:var(--attr);width:36%;padding-left:0}
+table.attrs td:last-child{color:var(--val)}
+pre.val,pre.xml{margin:0;padding:12px;border:1px solid var(--line);border-radius:10px;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-word;max-height:none}
+pre.xml{white-space:pre;overflow:auto;max-height:60vh}
+.res{height:48px;padding:6px 14px;border-bottom:1px solid var(--line);cursor:pointer;overflow:hidden}
+.res:hover{background:var(--hover)}
+.res.cur{background:var(--sel);box-shadow:inset 3px 0 0 var(--accent)}
+.res .rl{font:12.5px/18px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.res .rc{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.placeholder{color:var(--muted);text-align:center;padding:50px 20px;line-height:1.6}
+
+/* table view */
+.thead-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.thead-bar select{height:30px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px;font:600 12px var(--mono);max-width:440px}
+.tsearch{display:flex;align-items:center;gap:6px;height:32px;border:1px solid var(--line);border-radius:9px;padding:0 10px;width:280px;color:var(--muted);cursor:text}
+.tsearch:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);color:var(--accent)}
+.tsearch svg{width:15px;height:15px;flex-shrink:0}
+.tsearch input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--fg);height:30px}
+.trow mark{background:var(--hitcur);color:inherit;border-radius:3px;padding:0 1px}
+.vrows .trow.hit{background:var(--hit)}
+.tpath{font:12px var(--mono);color:var(--muted);max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thead{overflow:hidden;border-bottom:1px solid var(--line);flex-shrink:0;background:var(--bg)}
+.thead .trow{height:32px;font-weight:650;font-size:12px}
+.thead .c{color:var(--tag);font-family:var(--mono);cursor:default}
+.thead .c.attr{color:var(--attr)}
+.trow{display:grid;grid-template-columns:var(--tcols);height:28px;align-items:center}
+.vrows .trow:hover{background:var(--hover)}
+.vrows .trow.sel{background:var(--sel)}
+.trow .c{padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-right:1px solid var(--line);font-size:12.5px;line-height:28px}
+.trow .c.i{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums;font-size:11.5px}
+.vrows .trow{border-bottom:1px solid var(--line)}
+
+/* overview */
+.stats{padding:18px 20px 40px;overflow:auto;flex:1}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:18px}
+.card{border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.card span{color:var(--muted);font-size:11.5px;font-weight:600}
+.card b{display:block;font-size:22px;font-weight:700;letter-spacing:-.02em;margin-top:2px;font-variant-numeric:tabular-nums}
+.panels{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px}
+.panel{border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
+.panel h4{margin:0 0 10px;font-size:13px;font-weight:650;display:flex;justify-content:space-between;align-items:baseline}
+.panel h4 small{color:var(--muted);font-weight:500}
+.panel.wide{grid-column:1/-1}
+.brow{display:grid;grid-template-columns:minmax(80px,38%) 1fr 74px;gap:10px;align-items:center;height:24px;cursor:pointer;border-radius:6px;padding:0 4px}
+.brow:hover{background:var(--hover)}
+.brow .bl{font:12px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tag)}
+.brow.attr .bl{color:var(--attr)}
+.brow .bt{height:8px;background:var(--soft);border-radius:99px;overflow:hidden}
+.brow .bt i{display:block;height:100%;background:linear-gradient(90deg,#6366f1,#a855f7);border-radius:99px}
+.brow .bn{text-align:right;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.outline{font:12.5px/1.75 var(--mono);max-height:520px;overflow:auto}
+.outline details>summary{list-style:none;cursor:pointer;white-space:nowrap}
+.outline details>summary::-webkit-details-marker{display:none}
+.outline details>summary::before{content:"";display:inline-block;width:5px;height:5px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(-45deg);margin:0 8px 2px 2px;transition:transform .12s}
+.outline details[open]>summary::before{transform:rotate(45deg)}
+.outline .kids{padding-left:18px;border-left:1px dashed var(--line);margin-left:4px}
+.outline .leaf{white-space:nowrap;padding-left:17px}
+.outline a{color:var(--tag)}
+.outline .n{color:var(--muted);font-size:11px;margin-left:6px}
+.list-row{display:flex;align-items:center;gap:10px;padding:6px 4px;border-top:1px solid var(--line);font-size:12.5px}
+.list-row:first-of-type{border-top:0}
+.list-row .grow{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono)}
+.warn-row{padding:7px 4px;border-top:1px solid var(--line);cursor:pointer;font-size:12.5px}
+.warn-row:hover{background:var(--hover)}
+.warn-row b{color:var(--bad);font-weight:600}
+
+/* empty state */
+.empty{position:absolute;inset:0;display:grid;place-items:center;padding:24px;overflow:auto}
+.dropcard{max-width:560px;width:100%;text-align:center;border:1.5px dashed var(--line);border-radius:22px;padding:46px 30px 40px}
+.dropcard .mark{width:72px;height:72px;margin:0 auto 18px;border-radius:20px;background:linear-gradient(135deg,#6366f1,#a855f7);display:grid;place-items:center;color:#fff;font:700 20px var(--mono);box-shadow:0 14px 34px rgba(99,102,241,.35)}
+.dropcard h1{margin:0 0 6px;font-size:22px;letter-spacing:-.02em}
+.dropcard p{margin:0 0 22px;color:var(--muted)}
+.dropcard .btn{height:40px;padding:0 20px;font-size:14px}
+.feats{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:26px}
+.feats span{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:4px 11px;color:var(--muted)}
+.lock{display:inline-flex;align-items:center;gap:6px;margin-top:18px;font-size:12px;color:var(--val)}
+.lock svg{width:14px;height:14px}
+
+/* status, overlays */
+.status{display:flex;gap:16px;align-items:center;padding:0 14px;height:28px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;flex-shrink:0}
+.status b{color:var(--fg);font-weight:600}
+.status a.w{color:var(--bad)}
+.overlay{position:fixed;inset:0;background:rgba(15,17,28,.22);display:grid;place-items:center;z-index:60;backdrop-filter:blur(2px)}
+.pcard{width:360px;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:20px 20px 16px;box-shadow:var(--shadow)}
+.pcard .pl{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pbar{height:7px;background:var(--soft);border-radius:99px;overflow:hidden;margin:14px 0 12px}
+.pbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#6366f1,#a855f7);border-radius:99px;transition:width .12s}
+.pcard .prow{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:12px}
+.pcard button{border:0;background:none;color:var(--muted);font-weight:600}
+.pcard button:hover{color:var(--bad)}
+.drop{position:fixed;inset:12px;border:2.5px dashed var(--accent);border-radius:22px;background:color-mix(in srgb,var(--bg) 82%,transparent);z-index:70;display:grid;place-items:center;font-size:20px;font-weight:650;color:var(--accent);pointer-events:none}
+.toast{position:fixed;left:50%;bottom:44px;transform:translateX(-50%) translateY(20px);opacity:0;background:#1d2130;color:#fff;padding:9px 16px;border-radius:10px;font-size:13px;z-index:80;transition:all .18s;pointer-events:none;max-width:80vw;box-shadow:var(--shadow)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.err{background:var(--bad)}
+[hidden]{display:none!important}
+
+body.nodoc .bar2,body.nodoc .side,body.nodoc .splitter,body.nodoc .status,body.nodoc .doc-only{display:none!important}
+body.nodoc main{grid-template-columns:1fr}
+
+@media (max-width:900px){
+  main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,42%)}
+  .splitter{display:none}
+  .side{border-top:1px solid var(--line)}
+  .search{order:5;min-width:100%}
+  .tools .lbl{display:none}
+}
+</style>
+</head>
+<body class="nodoc">
+
+<header class="top">
+  <div class="brand"><div class="logo">&lt;/&gt;</div>XML Viewer</div>
+  <button class="btn primary" id="openBtn" title="Open a file (Ctrl+O)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    Open file</button>
+  <input type="file" id="fileInput" hidden>
+  <div class="search doc-only" id="searchBox">
+    <svg class="sicon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <select id="mode" title="Text search or XPath-style path">
+      <option value="text">Text</option>
+      <option value="path">Path</option>
+    </select>
+    <input id="q" placeholder="Search names, attributes and text…" spellcheck="false" autocomplete="off">
+    <button class="opt" id="optCase" title="Match case">Aa</button>
+    <button class="opt" id="optWord" title="Whole word">ab</button>
+    <button class="opt" id="optRegex" title="Regular expression">.*</button>
+    <button class="opt txt" id="scopeBtn" title="Where to search">In: all ▾</button>
+    <span class="sep"></span>
+    <span class="hitinfo" id="hitInfo"></span>
+    <button class="opt" id="prevHit" title="Previous (Shift+Enter)">↑</button>
+    <button class="opt" id="nextHit" title="Next (Enter)">↓</button>
+    <div class="pop" id="scopePop" hidden>
+      <label><input type="checkbox" data-scope="names" checked> Element names</label>
+      <label><input type="checkbox" data-scope="attrNames" checked> Attribute names</label>
+      <label><input type="checkbox" data-scope="attrValues" checked> Attribute values</label>
+      <label><input type="checkbox" data-scope="text" checked> Text and CDATA</label>
+      <label><input type="checkbox" data-scope="comments" checked> Comments and declarations</label>
+      <div class="hint">Text search reads the file as written, so <code>&amp;amp;</code> stays <code>&amp;amp;</code>.</div>
+    </div>
+  </div>
+  <div class="grow"></div>
+  <button class="btn doc-only" id="xlsxTop" title="Save the current table (the list you selected) as an Excel workbook">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>
+    Export to Excel</button>
+  <button class="btn doc-only" id="saveFmt" title="Save a pretty-printed copy of the whole file">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>
+    Save formatted</button>
+  <button class="icon-btn" id="themeBtn" title="Light / dark">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>
+  </button>
+</header>
+
+<div class="bar2">
+  <button class="tab on" data-tab="tree">Tree</button>
+  <button class="tab" data-tab="table">Table</button>
+  <button class="tab" data-tab="stats">Overview</button>
+  <div class="tools" id="treeTools">
+    <span class="lbl">Expand</span>
+    <button class="chip" data-lvl="1">1</button>
+    <button class="chip" data-lvl="2">2</button>
+    <button class="chip" data-lvl="3">3</button>
+    <button class="chip" data-lvl="all">All</button>
+    <button class="chip" data-lvl="0">Collapse</button>
+  </div>
+</div>
+
+<main>
+  <section class="left">
+    <div class="view on" id="treeView">
+      <div class="vscroll" id="treeScroll" tabindex="0"><div class="vspacer" id="treeSpacer"><div class="vrows" id="treeRows"></div></div></div>
+    </div>
+    <div class="view" id="tableView">
+      <div class="thead-bar">
+        <span class="muted">Rows</span>
+        <select id="recName" title="Every repeating element in the file. Each one becomes a row."></select>
+        <span class="tpath" id="tParent"></span>
+        <span class="muted" id="tCount"></span>
+        <div class="grow"></div>
+        <label class="tsearch" title="Shows only the rows that contain this text, in any column">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="tFilter" type="search" placeholder="Search this table…" spellcheck="false">
+        </label>
+        <button class="btn primary" id="tXlsx" title="Save these rows as an Excel workbook">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>
+          Export to Excel</button>
+        <button class="btn" id="tCsv" title="Save these rows as CSV">CSV</button>
+      </div>
+      <div class="thead" id="tHead"></div>
+      <div class="vscroll" id="tScroll"><div class="vspacer" id="tSpacer"><div class="vrows" id="tRows"></div></div></div>
+    </div>
+    <div class="view" id="statsView"><div class="stats" id="stats"></div></div>
+    <div class="empty" id="empty">
+      <div class="dropcard">
+        <div class="mark">&lt;/&gt;</div>
+        <h1>Open an XML file</h1>
+        <p>Any size, any structure, formatted or on one line.</p>
+        <button class="btn primary" id="openBtn2">Choose file</button>
+        <div class="muted" style="margin-top:10px;font-size:12px">or drop it anywhere on this page</div>
+        <div class="feats"><span>Tree</span><span>Search</span><span>XPath</span><span>Tables</span><span>Structure overview</span><span>Save formatted</span></div>
+        <div class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Read on this computer only. This page has no network access.</div>
+      </div>
+    </div>
+  </section>
+  <div class="splitter" id="splitter"></div>
+  <aside class="side">
+    <div class="side-tabs">
+      <button class="tab on" data-side="details">Details</button>
+      <button class="tab" data-side="results">Results <span class="badge" id="resCount" hidden></span></button>
+    </div>
+    <div class="side-body" id="details"></div>
+    <div class="side-body" id="results" hidden>
+      <div class="vscroll" id="resScroll"><div class="vspacer" id="resSpacer"><div class="vrows" id="resRows"></div></div></div>
+    </div>
+  </aside>
+</main>
+
+<footer class="status" id="status"></footer>
+
+<div class="overlay" id="progress" hidden>
+  <div class="pcard">
+    <div class="pl" id="progLabel">Working…</div>
+    <div class="pbar"><i id="progBar"></i></div>
+    <div class="prow"><span id="progPct">0%</span><button id="progCancel">Cancel</button></div>
+  </div>
+</div>
+<div class="drop" id="drop" hidden>Drop the XML file to open it</div>
+<div class="toast" id="toast"></div>
+
+<!-- ================= core: parser, search, paths, formatting (no DOM) ================= -->
+<script id="core">
+(function (global) {
+'use strict';
+const EL = 1, TEXT = 2, CDATA = 3, COMMENT = 4, PI = 5, DOCTYPE = 6;
+const F_INLINE = 1, F_SELF = 2, F_UNCLOSED = 4;
+const INT_FIELDS = ['parent', 'firstChild', 'nextSibling', 'lastChild', 'lastDesc', 'nameId', 'start', 'end', 'tagEnd', 'depth', 'childCount', 'elCount'];
+const BYTE_FIELDS = ['type', 'flags'];
+
+const ENT = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
+function decode(s) {
+  if (s.indexOf('&') < 0) return s;
+  return s.replace(/&(#[xX][0-9a-fA-F]+|#[0-9]+|lt|gt|amp|quot|apos);/g, (m, e) => {
+    if (e[0] !== '#') return ENT[e];
+    const cp = (e[1] === 'x' || e[1] === 'X') ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+    try { return String.fromCodePoint(cp); } catch (_) { return m; }
+  });
+}
+function localName(nm) { const c = nm.indexOf(':'); return c < 0 ? nm : nm.slice(c + 1); }
+function nameEq(nm, test) { return nm === test || (test.indexOf(':') < 0 && localName(nm) === test); }
+function oneLine(s) { return s.replace(/\s+/g, ' ').trim(); }
+const ATTR_RE = /([^\s=\/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+
+class Doc {
+  constructor(text) {
+    this.text = text; this.n = 0; this.cap = 0;
+    this.names = []; this.nameMap = new Map();
+    this.warnings = []; this.warnCount = 0; this.elTotal = 0; this.rootEl = -1;
+  }
+  _alloc(cap) {
+    for (const k of INT_FIELDS) { const a = new Int32Array(cap); if (this[k]) a.set(this[k].subarray(0, this.n)); this[k] = a; }
+    for (const k of BYTE_FIELDS) { const a = new Uint8Array(cap); if (this[k]) a.set(this[k].subarray(0, this.n)); this[k] = a; }
+    this.cap = cap;
+  }
+  intern(nm) {
+    let id = this.nameMap.get(nm);
+    if (id === undefined) { id = this.names.length; this.names.push(nm); this.nameMap.set(nm, id); }
+    return id;
+  }
+  name(n) { return this.type[n] === EL ? this.names[this.nameId[n]] : ''; }
+
+  attrs(n) {
+    if (this.type[n] !== EL) return [];
+    const s = this.start[n] + 1 + this.names[this.nameId[n]].length;
+    let e = this.tagEnd[n] - 1; if (this.flags[n] & F_SELF) e--;
+    if (e <= s) return [];
+    const seg = this.text.slice(s, e), out = [];
+    ATTR_RE.lastIndex = 0; let m;
+    while ((m = ATTR_RE.exec(seg)) !== null) {
+      const raw = m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4] !== undefined ? m[4] : null;
+      let vs = -1, ve = -1;
+      if (raw !== null) { vs = s + m.index + m[0].length - raw.length - (m[4] !== undefined ? 0 : 1); ve = vs + raw.length; }
+      out.push({ name: m[1], raw, value: raw === null ? null : decode(raw), ns: s + m.index, ne: s + m.index + m[1].length, vs, ve });
+    }
+    return out;
+  }
+  // value of a text or CDATA node, decoded; limit applies to the raw slice
+  nodeText(c, limit) {
+    const t = this.type[c]; let s = this.start[c], e = this.end[c];
+    if (t === CDATA) { s += 9; e -= 3; if (e < s) e = s; }
+    else if (t === COMMENT) { s += 4; e -= 3; if (e < s) e = s; }
+    if (limit && e - s > limit) e = s + limit;
+    const raw = this.text.slice(s, e);
+    return t === TEXT ? decode(raw) : raw;
+  }
+  inlineText(n, limit) { return this.nodeText(this.firstChild[n], limit); }
+  textContent(n, limit) {
+    const t = this.type[n];
+    if (t !== EL && n !== 0) return this.nodeText(n, limit);
+    let out = '', last = this.lastDesc[n];
+    for (let i = n + 1; i <= last; i++) {
+      const ti = this.type[i];
+      if (ti === TEXT || ti === CDATA) { out += this.nodeText(i, limit ? limit - out.length + 1 : 0); if (limit && out.length >= limit) return out.slice(0, limit); }
+    }
+    return out;
+  }
+  stringValue(n) { return this.textContent(n, 100000); }
+  rowOf(n) {
+    const t = this.type[n];
+    if ((t === TEXT || t === CDATA) && n > 0 && (this.flags[this.parent[n]] & F_INLINE)) return this.parent[n];
+    return n;
+  }
+  nodeAt(o) {
+    let lo = 0, hi = this.n - 1; const st = this.start;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (st[m] <= o) lo = m; else hi = m - 1; }
+    return lo;
+  }
+  siblingPos(k) {
+    const p = this.parent[k], id = this.nameId[k]; let pos = 0, tot = 0;
+    for (let c = this.firstChild[p]; c >= 0; c = this.nextSibling[c]) if (this.type[c] === EL && this.nameId[c] === id) { tot++; if (c === k) pos = tot; }
+    return [pos, tot];
+  }
+  path(n) {
+    const parts = [];
+    for (let k = n; k > 0; k = this.parent[k]) {
+      const t = this.type[k];
+      if (t === EL) { const [pos, tot] = this.siblingPos(k); parts.push(tot > 1 ? this.name(k) + '[' + pos + ']' : this.name(k)); }
+      else parts.push(t === TEXT || t === CDATA ? 'text()' : t === COMMENT ? 'comment()' : 'node()');
+    }
+    return '/' + parts.reverse().join('/');
+  }
+
+  // ---------- pretty printing ----------
+  *prettyGen(root, unit, out, maxChars) {
+    const d = this, T = d.text;
+    const from = root === 0 ? 1 : root, to = root === 0 ? d.n - 1 : d.lastDesc[root];
+    const base = root === 0 ? 1 : d.depth[root];
+    const ind = [];
+    const indent = (dp) => ind[dp] !== undefined ? ind[dp] : (ind[dp] = unit.repeat(Math.max(0, dp - base)));
+    const stack = []; let buf = [], bufLen = 0, total = 0, stop = false;
+    const limit = maxChars || Infinity;
+    const flush = () => { if (buf.length) { const c = buf.join(''); out.push(c); total += c.length; buf = []; bufLen = 0; } };
+    const emit = (s) => { buf.push(s); bufLen += s.length; if (bufLen > 1048576) flush(); if (total + bufLen > limit) stop = true; };
+    let ops = 0;
+    for (let i = from; i <= to && !stop; i++) {
+      while (stack.length && d.lastDesc[stack[stack.length - 1]] < i) { const p = stack.pop(); emit(indent(d.depth[p]) + '</' + d.name(p) + '>\n'); }
+      if (++ops === 8192) { ops = 0; yield (i - from) / (to - from + 1); }
+      const t = d.type[i], dp = d.depth[i];
+      if (t === EL) {
+        const tag = T.slice(d.start[i], d.tagEnd[i]);
+        if (d.flags[i] & F_SELF) emit(indent(dp) + tag + '\n');
+        else if (d.flags[i] & F_INLINE) { const c = d.firstChild[i]; emit(indent(dp) + tag + T.slice(d.start[c], d.end[c]) + '</' + d.name(i) + '>\n'); i = d.lastDesc[i]; }
+        else if (d.childCount[i] === 0) emit(indent(dp) + tag + '</' + d.name(i) + '>\n');
+        else { emit(indent(dp) + tag + '\n'); stack.push(i); }
+      } else if (t === TEXT) {
+        emit(indent(dp) + T.slice(d.start[i], d.end[i]).trim() + '\n');
+      } else if (t === PI && dp === 1 && T.startsWith('<?xml', d.start[i]) && /\s/.test(T[d.start[i] + 5] || '')) {
+        // output is always UTF-8, so the declaration must say so
+        emit(T.slice(d.start[i], d.end[i]).replace(/encoding\s*=\s*(["'])[^"']*\1/, 'encoding="UTF-8"') + '\n');
+      } else emit(indent(dp) + T.slice(d.start[i], d.end[i]) + '\n');
+    }
+    if (!stop) while (stack.length) { const p = stack.pop(); emit(indent(d.depth[p]) + '</' + d.name(p) + '>\n'); }
+    flush();
+    return { truncated: stop };
+  }
+  pretty(root, unit, maxChars) {
+    const out = []; const g = this.prettyGen(root, unit || '  ', out, maxChars); let r;
+    while (!(r = g.next()).done);
+    return { text: out.join(''), truncated: r.value.truncated };
+  }
+
+  // ---------- text search over the raw file ----------
+  *searchGen(q, opt) {
+    let src = opt.regex ? q : q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (opt.wholeWord) src = '\\b(?:' + src + ')\\b';
+    const re = new RegExp(src, 'g' + (opt.caseSensitive ? '' : 'i'));
+    const T = this.text, sc = opt.scopes, LIMIT = opt.limit || 200000;
+    const hits = []; let last = -1, matches = 0, ops = 0, capped = false, m;
+    let cacheNode = -1, cache = null;
+    while ((m = re.exec(T)) !== null) {
+      if (m[0].length === 0) { re.lastIndex++; continue; }
+      if (++ops === 2048) { ops = 0; yield m.index / T.length; }
+      const o = m.index, n = this.nodeAt(o), t = this.type[n];
+      let kind = null;
+      if (t === EL) {
+        if (o < this.tagEnd[n]) {
+          if (o < this.start[n] + 1 + this.names[this.nameId[n]].length) kind = 'names';
+          else {
+            if (cacheNode !== n) { cache = this.attrs(n); cacheNode = n; }
+            kind = 'attrValues';
+            for (const a of cache) {
+              if (o >= a.ns && o < a.ne) { kind = 'attrNames'; break; }
+              if (a.vs >= 0 && o >= a.vs && o < a.ve) break;
+            }
+          }
+        }
+      } else if (t === TEXT || t === CDATA) { if (o < this.end[n]) kind = 'text'; }
+      else if (t === COMMENT || t === PI || t === DOCTYPE) { if (o < this.end[n]) kind = 'comments'; }
+      if (!kind || !sc[kind]) continue;
+      matches++;
+      const row = this.rowOf(n);
+      if (row !== last) {
+        if (hits.length >= LIMIT) { capped = true; break; }
+        hits.push(row); last = row;
+      }
+    }
+    return { hits: Int32Array.from(hits), matches, capped };
+  }
+
+  // ---------- XPath-style paths ----------
+  xpath(expr) {
+    const steps = parseXPath(expr);
+    if (!steps.length) return this.rootEl >= 0 ? [this.rootEl] : [];
+    let ctx = [0];
+    for (const st of steps) { ctx = this._xstep(ctx, st); if (!ctx.length) break; }
+    return ctx;
+  }
+  _test(test) {
+    const d = this, type = d.type;
+    if (test.kind === 'text') return (k) => type[k] === TEXT || type[k] === CDATA;
+    if (test.kind === 'comment') return (k) => type[k] === COMMENT;
+    if (test.kind === 'node') return (k) => k > 0;
+    if (test.name === '*') return (k) => type[k] === EL;
+    const ok = new Uint8Array(d.names.length);
+    d.names.forEach((nm, id) => { if (nameEq(nm, test.name)) ok[id] = 1; });
+    const nid = d.nameId;
+    return (k) => type[k] === EL && ok[nid[k]] === 1;
+  }
+  _xstep(ctx, st) {
+    const d = this;
+    if (st.axis === 'parent') {
+      const seen = new Set(); for (const c of ctx) { const p = d.parent[c]; if (p > 0) seen.add(p); }
+      return Int32Array.from(seen).sort();
+    }
+    if (st.axis === 'attr') {
+      return ctx.filter((n) => d.type[n] === EL && d.attrs(n).some((a) => st.name === '*' || nameEq(a.name, st.name)));
+    }
+    if (st.axis === 'self') {
+      return st.preds.length ? this._applyPreds([Array.from(ctx)], st.preds) : ctx;
+    }
+    const match = this._test(st.test), groups = [];
+    if (st.axis === 'child') {
+      for (const c of ctx) { const g = []; for (let k = d.firstChild[c]; k >= 0; k = d.nextSibling[k]) if (match(k)) g.push(k); if (g.length) groups.push(g); }
+    } else {
+      let maxEnd = -1;
+      for (const c of ctx) {
+        if (c <= maxEnd) continue;
+        const e = d.lastDesc[c]; maxEnd = e;
+        if (!st.preds.length) { const g = []; for (let k = c + 1; k <= e; k++) if (match(k)) g.push(k); if (g.length) groups.push(g); }
+        else {
+          const by = new Map();
+          for (let k = c + 1; k <= e; k++) if (match(k)) { const p = d.parent[k]; let g = by.get(p); if (!g) by.set(p, g = []); g.push(k); }
+          for (const g of by.values()) groups.push(g);
+        }
+      }
+    }
+    return this._applyPreds(groups, st.preds);
+  }
+  _applyPreds(groups, preds) {
+    let total = 0;
+    for (let gi = 0; gi < groups.length; gi++) {
+      let g = groups[gi];
+      for (const pr of preds) { const size = g.length; g = g.filter((k, idx) => this._xpred(pr, k, idx + 1, size)); }
+      groups[gi] = g; total += g.length;
+    }
+    const out = new Int32Array(total); let o = 0;
+    for (const g of groups) for (const k of g) out[o++] = k;
+    return out.sort();
+  }
+  _xpred(e, n, pos, size) {
+    if (e.k === 'or' || e.k === 'and' || e.k === 'cmp') return this._xbool(e, n, pos, size);
+    const v = this._xval(e, n, pos, size);
+    return typeof v === 'number' ? v === pos : toBool(v);
+  }
+  _xbool(e, n, pos, size) {
+    if (e.k === 'or') return this._xbool(e.a, n, pos, size) || this._xbool(e.b, n, pos, size);
+    if (e.k === 'and') return this._xbool(e.a, n, pos, size) && this._xbool(e.b, n, pos, size);
+    if (e.k === 'cmp') return compare(this._xval(e.a, n, pos, size), this._xval(e.b, n, pos, size), e.op);
+    return toBool(this._xval(e, n, pos, size));
+  }
+  _xval(o, n, pos, size) {
+    const d = this;
+    switch (o.k) {
+      case 'lit': case 'num': return o.v;
+      case 'attr': {
+        const out = [];
+        for (const a of d.attrs(n)) if (o.name === '*' || nameEq(a.name, o.name)) out.push(a.value === null ? '' : a.value);
+        return out;
+      }
+      case 'self': return [d.stringValue(n)];
+      case 'group': return this._xbool(o.e, n, pos, size);
+      case 'child': {
+        let set = [n];
+        for (const nm of o.path) {
+          const nx = [];
+          for (const c0 of set) for (let c = d.firstChild[c0]; c >= 0; c = d.nextSibling[c]) if (d.type[c] === EL && (nm === '*' || nameEq(d.name(c), nm))) nx.push(c);
+          set = nx;
+        }
+        return set.map((c) => d.stringValue(c));
+      }
+      case 'fn': return this._xfn(o, n, pos, size);
+      default: return this._xbool(o, n, pos, size);
+    }
+  }
+  _xfn(o, n, pos, size) {
+    const A = o.args.map((a) => this._xval(a, n, pos, size));
+    const self = () => [this.stringValue(n)];
+    switch (o.name) {
+      case 'contains': return str(A[0]).includes(str(A[1]));
+      case 'starts-with': return str(A[0]).startsWith(str(A[1]));
+      case 'ends-with': return str(A[0]).endsWith(str(A[1]));
+      case 'not': return !toBool(A[0]);
+      case 'last': return size;
+      case 'position': return pos;
+      case 'count': return Array.isArray(A[0]) ? A[0].length : 0;
+      case 'text': case 'string': return A.length ? str(A[0]) : self();
+      case 'name': return this.name(n);
+      case 'local-name': return localName(this.name(n));
+      case 'normalize-space': return oneLine(str(A.length ? A[0] : self()));
+      case 'string-length': return str(A.length ? A[0] : self()).length;
+      case 'lower-case': return str(A[0]).toLowerCase();
+      case 'upper-case': return str(A[0]).toUpperCase();
+      case 'number': return Number(str(A[0]));
+      case 'true': return true;
+      case 'false': return false;
+    }
+    throw new Error('Unsupported function ' + o.name + '()');
+  }
+
+  // ---------- overview ----------
+  *statsGen() {
+    const d = this, N = d.n, NN = d.names.length;
+    const elByName = new Int32Array(NN), typeCount = new Int32Array(8), depthHist = [];
+    let maxDepth = 0, attrTotal = 0, textChars = 0;
+    const attrByName = new Map();
+    const pathOf = new Int32Array(N);
+    const paths = [{ parent: -1, nameId: -1, count: 0, depth: 0 }];
+    const pathKey = new Map(); let pathOverflow = false;
+    const top = [];
+    for (let i = 1; i < N; i++) {
+      if ((i & 16383) === 0) yield i / N;
+      const t = d.type[i]; typeCount[t]++;
+      if (t === EL) {
+        const nid = d.nameId[i];
+        elByName[nid]++;
+        const dp = d.depth[i]; if (dp > maxDepth) maxDepth = dp; depthHist[dp] = (depthHist[dp] || 0) + 1;
+        const pp = pathOf[d.parent[i]];
+        if (pp >= 0) {
+          const key = pp * NN + nid; let id = pathKey.get(key);
+          if (id === undefined) {
+            if (paths.length >= 20000) { pathOverflow = true; id = -1; }
+            else { id = paths.length; paths.push({ parent: pp, nameId: nid, count: 0, depth: paths[pp].depth + 1 }); pathKey.set(key, id); }
+          }
+          pathOf[i] = id; if (id >= 0) paths[id].count++;
+        } else pathOf[i] = -1;
+        if (d.tagEnd[i] - d.start[i] > d.names[nid].length + 3) {
+          const as = d.attrs(i); attrTotal += as.length;
+          for (const a of as) attrByName.set(a.name, (attrByName.get(a.name) || 0) + 1);
+        }
+        const ec = d.elCount[i];
+        if (ec > 1 && (top.length < 15 || ec > top[top.length - 1].count)) {
+          top.push({ node: i, count: ec }); top.sort((a, b) => b.count - a.count); if (top.length > 15) top.pop();
+        }
+      } else if (t === TEXT || t === CDATA) textChars += d.end[i] - d.start[i];
+    }
+    const elements = [];
+    for (let k = 0; k < NN; k++) if (elByName[k]) elements.push({ name: d.names[k], count: elByName[k] });
+    elements.sort((a, b) => b.count - a.count);
+    const attributes = [...attrByName.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
+    return { typeCount: Array.from(typeCount), elements, attributes, attrTotal, textChars, maxDepth, depthHist, paths, pathOverflow, top };
+  }
+
+  // ---------- table model (columns found from the structure) ----------
+  _rowEntries(rec, cb) {
+    const d = this;
+    for (const a of d.attrs(rec)) cb('@' + a.name, a.value === null ? '' : a.value);
+    if (d.flags[rec] & F_INLINE) cb('text()', d.inlineText(rec, 5000));
+    for (let c = d.firstChild[rec]; c >= 0; c = d.nextSibling[c]) {
+      if (d.type[c] !== EL) continue;
+      const nm = d.name(c);
+      if ((d.flags[c] & F_INLINE) || d.elCount[c] === 0) {
+        cb(nm, (d.flags[c] & F_INLINE) ? d.inlineText(c, 5000) : (d.childCount[c] ? oneLine(d.textContent(c, 5000)) : ''));
+        for (const a of d.attrs(c)) cb(nm + '/@' + a.name, a.value === null ? '' : a.value);
+      } else {
+        let any = false, repeats = false;
+        for (const a of d.attrs(c)) cb(nm + '/@' + a.name, a.value === null ? '' : a.value);
+        // a list (repeating children) is shown as a count; single children are flattened into columns
+        for (let g = d.firstChild[c], prev = -1; g >= 0; g = d.nextSibling[g]) if (d.type[g] === EL) { if (d.nameId[g] === prev) { repeats = true; break; } prev = d.nameId[g]; }
+        if (repeats) { cb(nm, '[' + d.elCount[c] + ' elements]'); continue; }
+        for (let g = d.firstChild[c]; g >= 0; g = d.nextSibling[g]) {
+          if (d.type[g] !== EL) continue;
+          if ((d.flags[g] & F_INLINE) || d.elCount[g] === 0) { any = true; cb(nm + '/' + d.name(g), (d.flags[g] & F_INLINE) ? d.inlineText(g, 5000) : ''); }
+        }
+        if (!any) cb(nm, '[' + d.elCount[c] + ' elements]');
+      }
+    }
+  }
+  // ---------- structural paths: every element tagged with its path from the root ----------
+  *pathInfoGen() {
+    if (this._pi) return this._pi;
+    const d = this, N = d.n, NN = d.names.length;
+    const pathOf = new Int32Array(N).fill(-1); pathOf[0] = 0;
+    const parent = [-1], nameId = [-1], depth = [0], count = [1], first = [0], key = new Map();
+    // maxPer[p]: the most elements on path p inside any single parent, over the whole file.
+    // Elements of one path under one parent come one after another in document order
+    // (another parent's subtree cannot sit between them), so a run counter is exact.
+    const maxPer = [1], lastPar = [-1], run = [0];
+    for (let i = 1; i < N; i++) {
+      if ((i & 65535) === 0) yield i / N;
+      if (d.type[i] !== EL) continue;
+      const par = d.parent[i], pp = pathOf[par], nid = d.nameId[i], k = pp * NN + nid;
+      let id = key.get(k);
+      if (id === undefined) { id = parent.length; key.set(k, id); parent.push(pp); nameId.push(nid); depth.push(depth[pp] + 1); count.push(0); first.push(i); maxPer.push(0); lastPar.push(-1); run.push(0); }
+      pathOf[i] = id; count[id]++;
+      if (lastPar[id] === par) { if (++run[id] > maxPer[id]) maxPer[id] = run[id]; }
+      else { lastPar[id] = par; run[id] = 1; if (maxPer[id] < 1) maxPer[id] = 1; }
+    }
+    this._pi = { pathOf, parent, nameId, depth, count, first, maxPer };
+    return this._pi;
+  }
+  pathInfo() { if (!this._pi) { const g = this.pathInfoGen(); while (!g.next().done); } return this._pi; }
+  pathString(p) { const pi = this.pathInfo(), parts = []; for (let q = p; q > 0; q = pi.parent[q]) parts.push(this.names[pi.nameId[q]]); return '/' + parts.reverse().join('/'); }
+  // a path "repeats" when any single parent anywhere in the file holds two or more of it;
+  // then it is a list (a table) for every parent, even those with one or none
+  pathRepeats(p) { const pi = this.pathInfo(); return p > 0 && pi.maxPer[p] > 1; }
+  repeatingPaths() { const pi = this.pathInfo(), out = []; for (let p = 1; p < pi.count.length; p++) if (this.pathRepeats(p)) out.push(p); return out; }
+  // the list a node belongs to: nearest repeating path at or above it, else a repeating child
+  tablePathFor(n) {
+    if (n <= 0) return -1;
+    const pi = this.pathInfo();
+    if (this.type[n] !== EL) n = this.parent[n];
+    for (let k = n; k > 0; k = this.parent[k]) if (this.pathRepeats(pi.pathOf[k])) return pi.pathOf[k];
+    for (let c = this.firstChild[n]; c >= 0; c = this.nextSibling[c]) if (this.type[c] === EL && this.pathRepeats(pi.pathOf[c])) return pi.pathOf[c];
+    return -1;
+  }
+  // the most useful list in the file: the biggest one whose items have structure
+  bestTablePath() {
+    const pi = this.pathInfo(); let best = -1, bc = 0, any = -1, ac = 0;
+    for (const p of this.repeatingPaths()) {
+      const f = pi.first[p], c = pi.count[p];
+      if ((this.elCount[f] > 0 || this.attrs(f).length) && c > bc) { bc = c; best = p; }
+      if (c > ac) { ac = c; any = p; }
+    }
+    return best >= 0 ? best : any;
+  }
+  // every element on path p across the whole file is a row; columns come from the
+  // row itself plus each repeating ancestor (an <invoice> for its <line> rows)
+  pathTable(p, maxCols) {
+    const d = this, pi = this.pathInfo(), recs = [], limit = maxCols || 300;
+    for (let i = pi.first[p]; i < d.n; i++) if (pi.pathOf[i] === p) recs.push(i);
+    const ctx = [];
+    for (let q = pi.parent[p]; q > 0; q = pi.parent[q]) if (this.pathRepeats(q)) ctx.unshift(pi.depth[q]);
+    const model = { p, records: Int32Array.from(recs), cols: [], ctx, ctxNames: ctx.map((dp) => { let q = p; while (pi.depth[q] > dp) q = pi.parent[q]; return d.names[pi.nameId[q]]; }) };
+    const seen = new Set(), sample = Math.min(recs.length, 3000);
+    for (let r = 0; r < sample; r++) this._fullEntries(recs[r], model, (key) => { if (!seen.has(key) && model.cols.length < limit) { seen.add(key); model.cols.push(key); } });
+    return model;
+  }
+  _fullEntries(rec, model, cb) {
+    const d = this;
+    if (!model._memo) model._memo = model.ctx.map(() => ({ a: -1, via: -1, list: null }));
+    for (let ci = 0; ci < model.ctx.length; ci++) {
+      const cd = model.ctx[ci];
+      let a = rec, via = rec;
+      while (d.depth[a] > cd) { via = a; a = d.parent[a]; }
+      // rows that share a parent record (the lines of one invoice) reuse its values
+      const memo = model._memo[ci];
+      if (memo.a !== a || memo.via !== d.nameId[via]) {
+        const list = [], vn = d.name(via), pre = d.name(a) + ' › ';
+        // skip the branch that leads down to the row itself
+        this._rowEntries(a, (k, v) => { if (k === vn || k.startsWith(vn + '/')) return; list.push(pre + k, v); });
+        memo.a = a; memo.via = d.nameId[via]; memo.list = list;
+      }
+      const l = memo.list;
+      for (let i = 0; i < l.length; i += 2) cb(l[i], l[i + 1]);
+    }
+    this._rowEntries(rec, cb);
+  }
+  tableRow(rec, model) {
+    if (!model.colIndex) model.colIndex = new Map(model.cols.map((k, i) => [k, i]));
+    const ix = model.colIndex, out = new Array(model.cols.length);
+    this._fullEntries(rec, model, (k, v) => { const i = ix.get(k); if (i !== undefined) out[i] = out[i] === undefined ? v : out[i] + ' | ' + v; });
+    for (let i = 0; i < out.length; i++) if (out[i] === undefined) out[i] = '';
+    return out;
+  }
+}
+
+function str(v) { if (Array.isArray(v)) return v.length ? String(v[0]) : ''; return String(v === undefined || v === null ? '' : v); }
+function toBool(v) { if (Array.isArray(v)) return v.length > 0; if (typeof v === 'string') return v.length > 0; if (typeof v === 'number') return v !== 0 && !isNaN(v); return !!v; }
+function cmpScalar(x, y, op) {
+  if (op === '=' || op === '!=') {
+    let eq;
+    if (typeof x === 'number' || typeof y === 'number') eq = Number(x) === Number(y);
+    else if (typeof x === 'boolean' || typeof y === 'boolean') eq = toBool(x) === toBool(y);
+    else eq = String(x).trim() === String(y).trim();
+    return op === '=' ? eq : !eq;
+  }
+  const a = Number(x), b = Number(y);
+  return op === '<' ? a < b : op === '>' ? a > b : op === '<=' ? a <= b : a >= b;
+}
+function compare(a, b, op) {
+  const A = Array.isArray(a) ? a : [a], B = Array.isArray(b) ? b : [b];
+  for (const x of A) for (const y of B) if (cmpScalar(x, y, op)) return true;
+  return false;
+}
+const FUNCS = new Set(['contains', 'starts-with', 'ends-with', 'not', 'last', 'position', 'count', 'text', 'string', 'name', 'local-name', 'normalize-space', 'string-length', 'lower-case', 'upper-case', 'number', 'true', 'false']);
+
+function parseXPath(src) {
+  const s = src.trim(); let p = 0;
+  const err = (m) => { throw new Error(m + (p < s.length ? ' near "' + s.slice(p, p + 14) + '"' : ' at the end')); };
+  const ws = () => { while (p < s.length && /\s/.test(s[p])) p++; };
+  const isNameCh = (ch) => ch !== undefined && /[\w.\-:·-￿]/.test(ch);
+  const readName = () => { const b = p; while (p < s.length && isNameCh(s[p])) p++; return s.slice(b, p); };
+  const kw = (w) => { ws(); if (s.startsWith(w, p) && !isNameCh(s[p + w.length])) { p += w.length; return true; } return false; };
+  let parseOr;
+  const parseOperand = () => {
+    ws(); const ch = s[p];
+    if (ch === undefined) err('Expected a value');
+    if (ch === '"' || ch === "'") { const e = s.indexOf(ch, p + 1); if (e < 0) err('Unclosed quote'); const v = s.slice(p + 1, e); p = e + 1; return { k: 'lit', v }; }
+    if (/[0-9]/.test(ch) || (ch === '-' && /[0-9]/.test(s[p + 1] || ''))) { const m = /^-?\d+(\.\d+)?/.exec(s.slice(p)); p += m[0].length; return { k: 'num', v: Number(m[0]) }; }
+    if (ch === '@') { p++; if (s[p] === '*') { p++; return { k: 'attr', name: '*' }; } const nm = readName(); if (!nm) err('Expected an attribute name'); return { k: 'attr', name: nm }; }
+    if (ch === '.' && s[p + 1] !== '.') { p++; return { k: 'self' }; }
+    if (ch === '(') { p++; const e = parseOr(); ws(); if (s[p] !== ')') err('Expected ")"'); p++; return { k: 'group', e }; }
+    if (ch === '*') { p++; return { k: 'child', path: ['*'] }; }
+    const nm = readName(); if (!nm) err('Expected a value');
+    const save = p; ws();
+    if (s[p] === '(') {
+      if (!FUNCS.has(nm)) err('Unsupported function ' + nm + '()');
+      p++; const args = []; ws();
+      if (s[p] !== ')') { for (;;) { args.push(parseOr()); ws(); if (s[p] === ',') { p++; continue; } break; } }
+      if (s[p] !== ')') err('Expected ")"'); p++;
+      return { k: 'fn', name: nm, args };
+    }
+    p = save;
+    const path = [nm];
+    while (s[p] === '/' && (isNameCh(s[p + 1]) || s[p + 1] === '*')) { p++; if (s[p] === '*') { p++; path.push('*'); } else path.push(readName()); }
+    return { k: 'child', path };
+  };
+  const parseCmp = () => {
+    const a = parseOperand(); ws();
+    const m = /^(!=|<=|>=|=|<|>)/.exec(s.slice(p, p + 2));
+    if (!m) return a;
+    p += m[0].length;
+    return { k: 'cmp', op: m[0], a, b: parseOperand() };
+  };
+  const parseAnd = () => { let a = parseCmp(); while (kw('and')) a = { k: 'and', a, b: parseCmp() }; return a; };
+  parseOr = () => { let a = parseAnd(); while (kw('or')) a = { k: 'or', a, b: parseAnd() }; return a; };
+
+  if (!s) err('Type a path such as //item or /root/item[@id="5"]');
+  if (s === '/') return [];
+  const steps = [];
+  let axis;
+  if (s.startsWith('//')) { axis = 'desc'; p = 2; } else if (s[0] === '/') { axis = 'child'; p = 1; } else axis = 'desc';
+  for (;;) {
+    ws();
+    if (s[p] === '@') {
+      p++; let nm; if (s[p] === '*') { p++; nm = '*'; } else nm = readName();
+      if (!nm) err('Expected an attribute name');
+      steps.push({ axis: 'attr', name: nm }); ws();
+      if (p < s.length) err('An attribute step must come last');
+      break;
+    }
+    if (s.startsWith('..', p)) { p += 2; steps.push({ axis: 'parent' }); }
+    else {
+      let test, ax = axis;
+      if (s[p] === '.') { p++; ax = 'self'; }
+      else if (s[p] === '*') { p++; test = { kind: 'el', name: '*' }; }
+      else {
+        const nm = readName(); if (!nm) err('Expected an element name');
+        ws();
+        if (s[p] === '(') {
+          p++; ws(); if (s[p] !== ')') err('Expected ")"'); p++;
+          if (nm !== 'text' && nm !== 'comment' && nm !== 'node') err('Unsupported step ' + nm + '()');
+          test = { kind: nm };
+        } else test = { kind: 'el', name: nm };
+      }
+      const preds = []; ws();
+      while (s[p] === '[') { p++; const e = parseOr(); ws(); if (s[p] !== ']') err('Expected "]"'); p++; preds.push(e); ws(); }
+      steps.push({ axis: ax, test, preds });
+    }
+    ws();
+    if (p >= s.length) break;
+    if (s.startsWith('//', p)) { axis = 'desc'; p += 2; }
+    else if (s[p] === '/') { axis = 'child'; p += 1; }
+    else err('Unexpected "' + s[p] + '"');
+  }
+  return steps;
+}
+
+// ---------- the parser ----------
+function* parseGen(text) {
+  const d = new Doc(text), T = text, len = T.length;
+  let lts = 0; for (let q = T.indexOf('<'); q >= 0; q = T.indexOf('<', q + 1)) lts++;
+  d._alloc(Math.max(1024, lts + 64));
+  const newNode = (t, p, s) => {
+    if (d.n === d.cap) d._alloc(Math.ceil(d.cap * 1.5) + 1024);
+    const id = d.n++;
+    d.type[id] = t; d.parent[id] = p; d.start[id] = s; d.firstChild[id] = -1; d.nextSibling[id] = -1; d.lastChild[id] = -1;
+    d.nameId[id] = -1; d.childCount[id] = 0; d.elCount[id] = 0; d.flags[id] = 0;
+    if (p >= 0) {
+      d.depth[id] = d.depth[p] + 1;
+      const lc = d.lastChild[p];
+      if (lc >= 0) d.nextSibling[lc] = id; else d.firstChild[p] = id;
+      d.lastChild[p] = id; d.childCount[p]++;
+      if (t === EL) { d.elCount[p]++; d.elTotal++; }
+    } else d.depth[id] = 0;
+    return id;
+  };
+  const warn = (msg, at) => { d.warnCount++; if (d.warnings.length < 1000) d.warnings.push({ msg, at }); };
+  let cur = 0;
+  const leaf = (t, s, e) => { const id = newNode(t, cur, s); d.end[id] = e; d.tagEnd[id] = e; d.lastDesc[id] = id; return id; };
+  const closeEl = (n, e) => {
+    d.end[n] = e; d.lastDesc[n] = d.n - 1;
+    if (d.childCount[n] === 1) { const tc = d.type[d.firstChild[n]]; if (tc === TEXT || tc === CDATA) d.flags[n] |= F_INLINE; }
+  };
+  newNode(0, -1, 0);
+  let i = 0, nextYield = 1 << 20;
+  while (i < len) {
+    if (i >= nextYield) { nextYield = i + (1 << 20); yield i / len; }
+    let lt = T.indexOf('<', i);
+    if (lt < 0) lt = len;
+    if (lt > i) {
+      let j = i; while (j < lt && T.charCodeAt(j) <= 32) j++;
+      if (j < lt) leaf(TEXT, i, lt);
+      i = lt; if (i >= len) break;
+    }
+    const c = T.charCodeAt(i + 1);
+    if (c === 47) { // </name>
+      let gt = T.indexOf('>', i + 2);
+      if (gt < 0) { warn('End tag is never finished', i); gt = len - 1; }
+      const nm = T.slice(i + 2, gt).trim();
+      if (cur !== 0 && d.names[d.nameId[cur]] === nm) { closeEl(cur, gt + 1); cur = d.parent[cur]; }
+      else {
+        let k = cur; while (k !== 0 && d.names[d.nameId[k]] !== nm) k = d.parent[k];
+        if (k === 0) warn('Closing tag </' + nm + '> has no matching opening tag', i);
+        else {
+          while (cur !== k) { d.flags[cur] |= F_UNCLOSED; warn('<' + d.names[d.nameId[cur]] + '> is never closed', d.start[cur]); closeEl(cur, i); cur = d.parent[cur]; }
+          closeEl(cur, gt + 1); cur = d.parent[cur];
+        }
+      }
+      i = gt + 1;
+    } else if (c === 33) { // <!
+      if (T.startsWith('!--', i + 1)) {
+        const e = T.indexOf('-->', i + 4); if (e < 0) warn('Comment is never closed', i);
+        const stop = e < 0 ? len : e + 3; leaf(COMMENT, i, stop); i = stop;
+      } else if (T.startsWith('![CDATA[', i + 1)) {
+        const e = T.indexOf(']]>', i + 9); if (e < 0) warn('CDATA section is never closed', i);
+        const stop = e < 0 ? len : e + 3; leaf(CDATA, i, stop); i = stop;
+      } else {
+        let j = i + 2, br = 0;
+        while (j < len) {
+          const ch = T.charCodeAt(j);
+          if (ch === 91) br++;
+          else if (ch === 93) br--;
+          else if (ch === 62 && br <= 0) break;
+          else if (ch === 34 || ch === 39) { const q = T.indexOf(ch === 34 ? '"' : "'", j + 1); if (q < 0) { j = len; break; } j = q; }
+          j++;
+        }
+        const stop = Math.min(j + 1, len); leaf(DOCTYPE, i, stop); i = stop;
+      }
+    } else if (c === 63) { // <?
+      const e = T.indexOf('?>', i + 2); if (e < 0) warn('Processing instruction is never closed', i);
+      const stop = e < 0 ? len : e + 2; leaf(PI, i, stop); i = stop;
+    } else { // <name ...>
+      let j = i + 1;
+      while (j < len) { const ch = T.charCodeAt(j); if (ch <= 32 || ch === 62 || ch === 47) break; j++; }
+      if (j === i + 1) {
+        warn('A "<" that does not start a tag', i);
+        let nx = T.indexOf('<', i + 1); if (nx < 0) nx = len;
+        leaf(TEXT, i, nx); i = nx; continue;
+      }
+      let k = j, q = 0;
+      for (; k < len; k++) { const ch = T.charCodeAt(k); if (q !== 0) { if (ch === q) q = 0; } else if (ch === 34 || ch === 39) q = ch; else if (ch === 62) break; }
+      if (k >= len) { warn('Start tag is never finished', i); k = len - 1; }
+      const id = newNode(EL, cur, i);
+      d.nameId[id] = d.intern(T.slice(i + 1, j));
+      d.tagEnd[id] = k + 1;
+      if (T.charCodeAt(k - 1) === 47) { d.flags[id] |= F_SELF; d.end[id] = k + 1; d.lastDesc[id] = id; }
+      else cur = id;
+      i = k + 1;
+    }
+  }
+  while (cur !== 0) { d.flags[cur] |= F_UNCLOSED; warn('<' + d.names[d.nameId[cur]] + '> is never closed', d.start[cur]); closeEl(cur, len); cur = d.parent[cur]; }
+  d.end[0] = len; d.tagEnd[0] = 0; d.lastDesc[0] = d.n - 1;
+  d.lastChild = null;
+  for (let k = d.firstChild[0]; k >= 0; k = d.nextSibling[k]) if (d.type[k] === EL) { d.rootEl = k; break; }
+  if (d.rootEl < 0) warn('No root element found', 0);
+  // line numbers for warnings
+  const ws = d.warnings.slice().sort((a, b) => a.at - b.at);
+  let line = 1, pos = 0;
+  for (const w of ws) { while (true) { const nl = T.indexOf('\n', pos); if (nl < 0 || nl >= w.at) break; line++; pos = nl + 1; } w.line = line; w.col = w.at - pos + 1; }
+  d.warnings = ws;
+  return d;
+}
+
+// ---------- Excel (.xlsx) writer: XML parts in a zip, deflated by the browser's own gzip ----------
+function colLetter(j) { let s = ''; j++; while (j > 0) { const m = (j - 1) % 26; s = String.fromCharCode(65 + m) + s; j = Math.floor((j - 1) / 26); } return s; }
+const ESC_TEST = /[&<>\x00-\x08\x0B\x0C\x0E-\x1F￾￿]/;
+function xmlEsc(s) {
+  if (!ESC_TEST.test(s)) return s;
+  return s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F￾￿]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+const XL_MAX_ROWS = 1048575; // one row is the header
+const NUM_RE = /^-?(0|[1-9]\d{0,14})(\.\d{1,10})?$/;
+function xlCell(ref, v, style) {
+  if (v === '' || v === null || v === undefined) return '';
+  v = String(v);
+  if (!style && v.length <= 16 && NUM_RE.test(v)) return '<c r="' + ref + '"><v>' + v + '</v></c>';
+  if (v.length > 32767) v = v.slice(0, 32767);
+  return '<c r="' + ref + '" t="inlineStr"' + (style ? ' s="1"' : '') + '><is><t xml:space="preserve">' + xmlEsc(v) + '</t></is></c>';
+}
+// sheets: [{ name, cols: [header...], count, row(i) -> [values...] }]; returns Uint8Array parts for a Blob
+function* xlsxGen(sheetsIn) {
+  const enc = new TextEncoder();
+  // split sheets that are over Excel's row limit
+  const sheets = [], used = new Set();
+  for (const sh of sheetsIn) {
+    const parts = Math.max(1, Math.ceil(sh.count / XL_MAX_ROWS));
+    for (let k = 0; k < parts; k++) {
+      let name = (sh.name || 'Sheet').replace(/[[\]:*?/\\']/g, '_').slice(0, parts > 1 ? 26 : 31) + (parts > 1 ? ' (' + (k + 1) + ')' : '');
+      let base = name, u = 2; while (used.has(name.toLowerCase())) name = base.slice(0, 27) + ' ' + u++;
+      used.add(name.toLowerCase());
+      sheets.push({ name, cols: sh.cols, from: k * XL_MAX_ROWS, to: Math.min(sh.count, (k + 1) * XL_MAX_ROWS), row: sh.row });
+    }
+  }
+  const total = sheets.reduce((a, s) => a + (s.to - s.from), 0) || 1;
+  let done = 0;
+  const files = [];
+  const addText = (name, str) => { const b = enc.encode(str); files.push({ name, chunks: [b], size: b.length }); };
+  for (let s = 0; s < sheets.length; s++) {
+    const sh = sheets[s], letters = sh.cols.map((_, j) => colLetter(j));
+    const chunks = []; let size = 0, buf = '';
+    const flush = () => { if (!buf) return; const b = enc.encode(buf); buf = ''; chunks.push(b); size += b.length; };
+    // column widths from the header and the first rows
+    const w = sh.cols.map((c) => c.length);
+    for (let i = sh.from; i < Math.min(sh.to, sh.from + 200); i++) sh.row(i).forEach((v, j) => { const l = Math.min(String(v).length, 60); if (l > w[j]) w[j] = l; });
+    buf += '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
+    if (sh.cols.length) buf += '<cols>' + w.map((x, j) => '<col min="' + (j + 1) + '" max="' + (j + 1) + '" width="' + Math.max(8, Math.min(60, x + 2)) + '" customWidth="1"/>').join('') + '</cols>';
+    buf += '<sheetData><row r="1">' + sh.cols.map((c, j) => xlCell(letters[j] + '1', c, true)).join('') + '</row>';
+    for (let i = sh.from; i < sh.to; i++) {
+      if ((++done & 1023) === 0) yield done / total * 0.9;
+      const r = i - sh.from + 2, vals = sh.row(i);
+      buf += '<row r="' + r + '">';
+      for (let j = 0; j < vals.length; j++) buf += xlCell(letters[j] + r, vals[j], false);
+      buf += '</row>';
+      if (buf.length > 1048576) flush();
+    }
+    buf += '</sheetData></worksheet>';
+    flush();
+    files.push({ name: 'xl/worksheets/sheet' + (s + 1) + '.xml', chunks, size });
+  }
+  const NS = 'http://schemas.openxmlformats.org';
+  addText('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="' + NS + '/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+    sheets.map((_, s) => '<Override PartName="/xl/worksheets/sheet' + (s + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + '</Types>');
+  addText('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="' + NS + '/package/2006/relationships"><Relationship Id="rId1" Type="' + NS + '/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  addText('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="' + NS + '/spreadsheetml/2006/main" xmlns:r="' + NS + '/officeDocument/2006/relationships"><sheets>' +
+    sheets.map((sh, s) => '<sheet name="' + xmlEsc(sh.name).replace(/"/g, '&quot;') + '" sheetId="' + (s + 1) + '" r:id="rId' + (s + 1) + '"/>').join('') + '</sheets></workbook>');
+  addText('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="' + NS + '/package/2006/relationships">' +
+    sheets.map((_, s) => '<Relationship Id="rId' + (s + 1) + '" Type="' + NS + '/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (s + 1) + '.xml"/>').join('') +
+    '<Relationship Id="rIdS" Type="' + NS + '/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+  addText('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="' + NS + '/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+  return { files, sheets: sheets.length };
+}
+// Zip the parts. Each part goes through the built-in gzip compressor, which also
+// gives the CRC-32 and size that the zip headers need.
+async function zipAsync(files) {
+  const enc = new TextEncoder(), out = [], central = []; let offset = 0;
+  for (const f of files) {
+    const gz = new Uint8Array(await new Response(new Blob(f.chunks).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+    let st = 10; const flg = gz[3];
+    if (flg & 4) st += 2 + (gz[st] | (gz[st + 1] << 8));
+    if (flg & 8) while (gz[st++]);
+    if (flg & 16) while (gz[st++]);
+    if (flg & 2) st += 2;
+    const data = gz.subarray(st, gz.length - 8), L = gz.length;
+    const crc = (gz[L - 8] | (gz[L - 7] << 8) | (gz[L - 6] << 16) | (gz[L - 5] << 24)) >>> 0;
+    const nb = enc.encode(f.name), h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(8, 8, true); h.setUint16(12, 33, true);
+    h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, f.size, true); h.setUint16(26, nb.length, true);
+    out.push(new Uint8Array(h.buffer), nb, data);
+    central.push({ nb, crc, csize: data.length, size: f.size, offset }); offset += 30 + nb.length + data.length;
+    f.chunks = null;
+  }
+  const cdStart = offset; let cdSize = 0;
+  for (const c0 of central) {
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(10, 8, true); c.setUint16(14, 33, true);
+    c.setUint32(16, c0.crc, true); c.setUint32(20, c0.csize, true); c.setUint32(24, c0.size, true); c.setUint16(28, c0.nb.length, true); c.setUint32(42, c0.offset, true);
+    out.push(new Uint8Array(c.buffer), c0.nb); cdSize += 46 + c0.nb.length;
+  }
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, central.length, true); e.setUint16(10, central.length, true); e.setUint32(12, cdSize, true); e.setUint32(16, cdStart, true);
+  out.push(new Uint8Array(e.buffer));
+  return out;
+}
+
+global.XCore = { xlsxGen, zipAsync, parseGen, parseXPath, decode, localName, oneLine, Doc, EL, TEXT, CDATA, COMMENT, PI, DOCTYPE, F_INLINE, F_SELF, F_UNCLOSED };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+
+<!-- ================= app ================= -->
+<script id="app">
+(function () {
+'use strict';
+const X = window.XCore;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;');
+const fmt = (n) => Number(n).toLocaleString('en-US');
+const trunc = (s, n) => s.length > n ? s.slice(0, n) + '…' : s;
+const oneLine = X.oneLine;
+function bytes(n) { const u = ['B', 'KB', 'MB', 'GB']; let i = 0; while (n >= 1024 && i < 3) { n /= 1024; i++; } return (i ? n.toFixed(1) : n) + ' ' + u[i]; }
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
+const S = {
+  doc: null, name: '', size: 0, enc: '', parseMs: 0,
+  exp: null, vis: null, visN: 0, sel: -1,
+  hits: null, hitMark: null, hitIdx: -1, lastQuery: null, matches: 0, capped: false,
+  tab: 'tree', side: 'details', stats: null, table: null,
+  opts: { caseSensitive: false, wholeWord: false, regex: false, scopes: { names: true, attrNames: true, attrValues: true, text: true, comments: true } },
+};
+
+// ---------------- toast & progress ----------------
+let toastTimer = 0;
+function toast(msg, err) {
+  const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = 'toast' + (err ? ' err' : ''); }, err ? 4200 : 2200);
+}
+function showProgress(label) { $('progLabel').textContent = label; setProgress(0); $('progress').hidden = false; }
+function setProgress(f) { const pct = Math.max(0, Math.min(100, Math.round((f || 0) * 100))); $('progBar').style.width = pct + '%'; $('progPct').textContent = pct + '%'; }
+function hideProgress() { $('progress').hidden = true; }
+
+const tick = (() => { const ch = new MessageChannel(); const q = []; ch.port1.onmessage = () => { const r = q.shift(); if (r) r(); }; return () => new Promise((r) => { q.push(r); ch.port2.postMessage(0); }); })();
+let job = null;
+$('progCancel').onclick = () => { if (job) job.cancelled = true; };
+async function runJob(gen, label, immediate) {
+  const my = { cancelled: false }; job = my;
+  let shown = false;
+  const timer = setTimeout(() => { shown = true; showProgress(label); }, immediate ? 0 : 250);
+  try {
+    for (;;) {
+      const t0 = performance.now(); let r;
+      do { r = gen.next(); } while (!r.done && performance.now() - t0 < 30);
+      if (r.done) return r.value;
+      if (shown) setProgress(r.value);
+      await tick();
+      if (my.cancelled) throw new Error('cancelled');
+    }
+  } finally { clearTimeout(timer); hideProgress(); if (job === my) job = null; }
+}
+
+// ---------------- virtual list ----------------
+function VList(scrollEl, spacerEl, rowsEl, rowH, renderRow) {
+  const MAXH = 8000000;
+  let count = 0, vOff = 0, lastSet = -1, raf = 0;
+  const total = () => count * rowH;
+  const spacerH = () => Math.min(total(), MAXH);
+  const scaled = () => total() > MAXH;
+  const vh = () => scrollEl.clientHeight;
+  const toScroll = (off) => { const t = total(), sh = spacerH(), h = vh(); return (!scaled() || t <= h) ? off : off * (sh - h) / (t - h); };
+  const fromScroll = (st) => { const t = total(), sh = spacerH(), h = vh(); return (!scaled() || sh <= h) ? st : st * (t - h) / (sh - h); };
+  function render() {
+    const h = vh();
+    const first = Math.floor(vOff / rowH), shift = vOff - first * rowH;
+    const last = Math.min(count, first + Math.ceil(h / rowH) + 2);
+    let html = '';
+    for (let r = first; r < last; r++) html += renderRow(r);
+    rowsEl.innerHTML = html;
+    rowsEl.style.transform = 'translateY(' + (scrollEl.scrollTop - shift) + 'px)';
+  }
+  function setOffset(off) {
+    vOff = Math.max(0, Math.min(off, Math.max(0, total() - vh())));
+    scrollEl.scrollTop = toScroll(vOff); lastSet = scrollEl.scrollTop;
+    render();
+  }
+  let hidden = false;
+  scrollEl.addEventListener('scroll', () => {
+    if (hidden || !scrollEl.clientHeight) return; // a hidden list loses its scrollTop; keep our own offset
+    if (Math.abs(scrollEl.scrollTop - lastSet) >= 1) { vOff = fromScroll(scrollEl.scrollTop); lastSet = -1; }
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); });
+  });
+  scrollEl.addEventListener('wheel', (e) => {
+    if (!scaled() || !e.deltaY) return;
+    e.preventDefault();
+    setOffset(vOff + e.deltaY * (e.deltaMode === 1 ? rowH : e.deltaMode === 2 ? vh() : 1));
+  }, { passive: false });
+  new ResizeObserver(() => {
+    if (!scrollEl.clientHeight) { hidden = true; return; }
+    if (hidden) { hidden = false; setOffset(vOff); } else render();
+  }).observe(scrollEl);
+  return {
+    setCount(c, keepOff) { count = c; spacerEl.style.height = spacerH() + 'px'; if (keepOff === undefined) keepOff = vOff; setOffset(keepOff); },
+    render,
+    offset: () => vOff,
+    setOffset,
+    rowsPerPage: () => Math.max(1, Math.floor(vh() / rowH) - 1),
+    isVisible(r) { return r * rowH >= vOff && (r + 1) * rowH <= vOff + vh(); },
+    scrollToRow(r, center) { setOffset(r * rowH - (center ? vh() / 2 - rowH / 2 : 0)); },
+    ensureVisible(r) { if (r * rowH < vOff) setOffset(r * rowH); else if ((r + 1) * rowH > vOff + vh()) setOffset((r + 1) * rowH - vh()); else render(); },
+    get count() { return count; },
+  };
+}
+
+// ---------------- tree ----------------
+const tree = VList($('treeScroll'), $('treeSpacer'), $('treeRows'), 22, (r) => rowHTML(S.vis[r]));
+
+function nodeInner(n) {
+  const d = S.doc, t = d.type[n];
+  if (t === X.EL) {
+    const nm = esc(d.name(n));
+    let h = '<span class="p">&lt;</span><span class="tn">' + nm + '</span>';
+    const as = d.attrs(n), lim = Math.min(as.length, 10);
+    for (let k = 0; k < lim; k++) {
+      const a = as[k];
+      h += ' <span class="an">' + esc(a.name) + '</span>';
+      if (a.raw !== null) h += '<span class="p">="</span><span class="av">' + esc(trunc(oneLine(a.raw), 120)) + '</span><span class="p">"</span>';
+    }
+    if (as.length > lim) h += ' <span class="p">… +' + (as.length - lim) + '</span>';
+    const self = d.flags[n] & X.F_SELF;
+    h += '<span class="p">' + (self ? '/&gt;' : '&gt;') + '</span>';
+    if (d.flags[n] & X.F_INLINE) h += '<span class="tx">' + esc(trunc(oneLine(d.inlineText(n, 2000)), 400)) + '</span><span class="p">&lt;/</span><span class="tn">' + nm + '</span><span class="p">&gt;</span>';
+    else if (!self && d.childCount[n] === 0) h += '<span class="p">&lt;/' + nm + '&gt;</span>';
+    return h;
+  }
+  const raw = d.text.slice(d.start[n], Math.min(d.end[n], d.start[n] + 2000));
+  if (t === X.TEXT) return '<span class="tx">' + esc(trunc(oneLine(X.decode(raw)), 400)) + '</span>';
+  const cls = t === X.CDATA ? 'cd' : t === X.COMMENT ? 'cm' : 'pi';
+  return '<span class="' + cls + '">' + esc(trunc(oneLine(raw), 400)) + '</span>';
+}
+function rowHTML(n) {
+  const d = S.doc;
+  let cls = 'row';
+  if (S.hitMark && S.hitMark[n]) cls += (S.hitIdx >= 0 && S.hits[S.hitIdx] === n) ? ' hitcur' : ' hit';
+  if (n === S.sel) cls += ' sel';
+  let tw = '<span class="tw"></span>', tail = '';
+  if (d.type[n] === X.EL && !(d.flags[n] & X.F_INLINE) && d.childCount[n] > 0) {
+    const open = S.exp[n];
+    tw = '<span class="tw ' + (open ? 'o' : 'c') + '"><i></i></span>';
+    if (!open) tail = '<span class="p">…&lt;/' + esc(d.name(n)) + '&gt;</span>';
+    const ec = d.elCount[n];
+    tail += '<span class="cnt" title="' + (ec ? 'child elements' : 'children') + '">' + fmt(ec || d.childCount[n]) + '</span>';
+  }
+  if (d.flags[n] & X.F_UNCLOSED) tail += '<span class="bad" title="This element is never closed in the file">unclosed</span>';
+  return '<div class="' + cls + '" data-n="' + n + '" style="padding-left:' + (6 + (d.depth[n] - 1) * 16) + 'px">' + tw + nodeInner(n) + tail + '</div>';
+}
+function rebuildVisible() {
+  const d = S.doc, N = d.n, exp = S.exp, type = d.type, flags = d.flags, last = d.lastDesc, vis = S.vis;
+  let c = 0;
+  for (let i = 1; i < N;) {
+    vis[c++] = i;
+    if (type[i] === X.EL && (!exp[i] || (flags[i] & X.F_INLINE))) i = last[i] + 1; else i++;
+  }
+  S.visN = c;
+}
+function visIndex(n) {
+  let lo = 0, hi = S.visN - 1; const v = S.vis;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (v[m] < n) lo = m + 1; else if (v[m] > n) hi = m - 1; else return m; }
+  return -1;
+}
+function refreshTree(anchor) {
+  // keep `anchor` at the same place on screen while rows above it change
+  let delta = null;
+  if (anchor !== undefined && anchor >= 0) { const i = visIndex(anchor); if (i >= 0) delta = i * 22 - tree.offset(); }
+  rebuildVisible();
+  if (delta !== null) { const i = visIndex(anchor); tree.setCount(S.visN, i >= 0 ? i * 22 - delta : undefined); }
+  else tree.setCount(S.visN);
+}
+function toggle(n, deep) {
+  const d = S.doc;
+  if (d.type[n] !== X.EL || !d.childCount[n] || (d.flags[n] & X.F_INLINE)) return;
+  const v = S.exp[n] ? 0 : 1;
+  if (deep) S.exp.fill(v, n, d.lastDesc[n] + 1); else S.exp[n] = v;
+  refreshTree(n);
+}
+function expandLevel(l) {
+  const d = S.doc;
+  if (l === 'all') S.exp.fill(1);
+  else { const L = +l; for (let i = 0; i < d.n; i++) S.exp[i] = d.depth[i] <= L ? 1 : 0; if (L === 0 && d.rootEl >= 0) S.exp[d.rootEl] = 1; }
+  const keep = S.sel;
+  rebuildVisible(); tree.setCount(S.visN, 0);
+  if (keep >= 0) { const i = visIndex(keep); if (i >= 0) tree.scrollToRow(i, true); }
+}
+function reveal(n, center) {
+  const d = S.doc; n = d.rowOf(n); let changed = false;
+  for (let p = d.parent[n]; p > 0; p = d.parent[p]) if (!S.exp[p]) { S.exp[p] = 1; changed = true; }
+  if (changed) { rebuildVisible(); tree.setCount(S.visN); }
+  const i = visIndex(n);
+  if (i >= 0) { if (!tree.isVisible(i)) tree.scrollToRow(i, center !== false); else tree.render(); }
+  return n;
+}
+function select(n, how) {
+  if (!S.doc || n < 0) return;
+  n = S.doc.rowOf(n);
+  S.sel = n;
+  if (how === 'reveal') reveal(n);
+  else if (how === 'ensure') { const i = visIndex(n); if (i >= 0) tree.ensureVisible(i); else tree.render(); }
+  else tree.render();
+  renderDetails(n);
+  if (S.tab === 'table') tbl.render();
+}
+
+$('treeRows').addEventListener('click', (e) => {
+  const row = e.target.closest('.row'); if (!row) return;
+  const n = +row.dataset.n;
+  if (e.target.closest('.tw.c,.tw.o')) { toggle(n, e.altKey); S.sel = n; renderDetails(n); tree.render(); }
+  else select(n);
+  $('treeScroll').focus({ preventScroll: true });
+});
+$('treeRows').addEventListener('dblclick', (e) => { const row = e.target.closest('.row'); if (row) toggle(+row.dataset.n, e.altKey); });
+$('treeScroll').addEventListener('keydown', (e) => {
+  if (!S.doc || !S.visN) return;
+  const d = S.doc; let i = visIndex(S.sel); if (i < 0) i = 0;
+  const n = S.vis[i];
+  const go = (k) => { k = Math.max(0, Math.min(S.visN - 1, k)); select(S.vis[k], 'ensure'); };
+  const canOpen = d.type[n] === X.EL && d.childCount[n] && !(d.flags[n] & X.F_INLINE);
+  switch (e.key) {
+    case 'ArrowDown': go(i + 1); break;
+    case 'ArrowUp': go(i - 1); break;
+    case 'PageDown': go(i + tree.rowsPerPage()); break;
+    case 'PageUp': go(i - tree.rowsPerPage()); break;
+    case 'Home': go(0); break;
+    case 'End': go(S.visN - 1); break;
+    case 'ArrowRight': if (canOpen && !S.exp[n]) toggle(n, e.altKey); else if (canOpen) go(i + 1); break;
+    case 'ArrowLeft': if (canOpen && S.exp[n]) toggle(n, e.altKey); else if (d.parent[n] > 0) select(d.parent[n], 'ensure'); break;
+    case 'Enter': case ' ': toggle(n, e.altKey); break;
+    default: return;
+  }
+  e.preventDefault();
+});
+document.querySelectorAll('[data-lvl]').forEach((b) => b.onclick = () => { if (S.doc) expandLevel(b.dataset.lvl); });
+
+// ---------------- details ----------------
+function hlAttrs(s) {
+  let out = ''; const re = /([^\s=]+)(\s*=\s*)("[^"]*"|'[^']*')|(\s+)|([^\s]+)/g; let m;
+  while ((m = re.exec(s))) {
+    if (m[1]) out += '<span class="an">' + esc(m[1]) + '</span><span class="p">' + esc(m[2]) + '</span><span class="av">' + esc(m[3]) + '</span>';
+    else out += esc(m[0]);
+  }
+  return out;
+}
+function hl(xml) {
+  const re = /(<!--[\s\S]*?-->)|(<!\[CDATA\[[\s\S]*?\]\]>)|(<[?!][\s\S]*?>)|(<\/?)([^\s>\/]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?>)|([^<]+)|(<)/g;
+  let out = '', m;
+  while ((m = re.exec(xml))) {
+    if (m[1]) out += '<span class="cm">' + esc(m[1]) + '</span>';
+    else if (m[2]) out += '<span class="cd">' + esc(m[2]) + '</span>';
+    else if (m[3]) out += '<span class="pi">' + esc(m[3]) + '</span>';
+    else if (m[5]) out += '<span class="p">' + esc(m[4]) + '</span><span class="tn">' + esc(m[5]) + '</span>' + hlAttrs(m[6]) + '<span class="p">' + esc(m[7]) + '</span>';
+    else out += esc(m[8] || m[9]);
+  }
+  return out;
+}
+function renderDetails(n) {
+  const el = $('details'), d = S.doc;
+  if (!d || n < 0) { el.innerHTML = '<div class="placeholder">Select a node in the tree.</div>'; return; }
+  const t = d.type[n];
+  const anc = []; for (let p = d.parent[n]; p > 0; p = d.parent[p]) anc.push(p);
+  anc.reverse();
+  let crumbs = '';
+  if (anc.length > 8) crumbs += '<a data-n="' + anc[0] + '">' + esc(d.name(anc[0])) + '</a> / … / ';
+  for (const p of anc.length > 8 ? anc.slice(-6) : anc) crumbs += '<a data-n="' + p + '">' + esc(d.name(p)) + '</a> / ';
+  const kind = t === X.EL ? 'element' : t === X.TEXT ? 'text' : t === X.CDATA ? 'cdata' : t === X.COMMENT ? 'comment' : t === X.PI ? 'instruction' : 'declaration';
+  crumbs += '<b>' + esc(t === X.EL ? d.name(n) : kind) + '</b>';
+  let h = '<div class="crumbs">/ ' + crumbs + '</div>';
+  h += '<div class="dtitle"><span class="pill">' + kind + '</span><h2>' + (t === X.EL ? '&lt;' + esc(d.name(n)) + '&gt;' : '') + '</h2></div>';
+  if (t === X.EL) {
+    const [pos, tot] = d.siblingPos(n);
+    let tableBtn = '';
+    const tp = d.tablePathFor(n);
+    if (tp > 0) tableBtn = '<button data-act="table" data-p="' + tp + '">All ' + fmt(d.pathInfo().count[tp]) + ' &lt;' + esc(trunc(d.names[d.pathInfo().nameId[tp]], 20)) + '&gt; as table</button>';
+    h += '<div class="facts">' +
+      '<div><span>Child elements</span><b>' + fmt(d.elCount[n]) + '</b></div>' +
+      '<div><span>All inside</span><b>' + fmt(d.lastDesc[n] - n) + '</b></div>' +
+      '<div><span>Position</span><b>' + fmt(pos) + ' <small class="muted">of ' + fmt(tot) + '</small></b></div>' +
+      '<div><span>Depth</span><b>' + fmt(d.depth[n]) + '</b></div>' +
+      '<div><span>Size</span><b>' + bytes(d.end[n] - d.start[n]) + '</b></div></div>';
+    h += '<div class="actions">' +
+      '<button data-act="copyPath">Copy path</button>' +
+      '<button data-act="copyXml">Copy XML</button>' +
+      '<button data-act="saveXml">Save this part</button>' +
+      tableBtn +
+      (d.elCount[n] ? '<button data-act="expand">Expand all inside</button>' : '') +
+      '<button data-act="same">Find all &lt;' + esc(trunc(d.name(n), 24)) + '&gt;</button></div>';
+    const as = d.attrs(n);
+    if (as.length) {
+      h += '<h3>Attributes <span class="badge">' + as.length + '</span></h3><table class="attrs">';
+      for (const a of as.slice(0, 500)) h += '<tr><td>' + esc(a.name) + '</td><td>' + (a.value === null ? '<span class="muted">(no value)</span>' : esc(trunc(a.value, 20000))) + '</td></tr>';
+      h += '</table>';
+    }
+    if (d.flags[n] & X.F_INLINE) h += '<h3>Value</h3><pre class="val">' + esc(trunc(d.inlineText(n, 100001), 100000)) + '</pre>';
+  } else {
+    h += '<div class="actions"><button data-act="copyPath">Copy path</button><button data-act="copyText">Copy text</button></div>';
+    h += '<h3>Value</h3><pre class="val">' + esc(trunc(t === X.TEXT || t === X.CDATA ? d.nodeText(n, 100001) : d.text.slice(d.start[n], Math.min(d.end[n], d.start[n] + 100001)), 100000)) + '</pre>';
+  }
+  if (t === X.EL) {
+    const pv = d.pretty(n, '  ', 60000);
+    h += '<h3>XML' + (pv.truncated ? ' <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">first 60 KB, use Save this part for all of it</span>' : '') + '</h3><pre class="xml">' + hl(pv.text) + '</pre>';
+  }
+  h += '<h3>Path</h3><div class="crumbs" style="color:var(--fg)">' + esc(d.path(n)) + '</div>';
+  el.innerHTML = h;
+  el.scrollTop = 0;
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast('Copied'); }
+  catch (_) {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('Copied'); } catch (e) { toast('Copy failed', true); }
+    ta.remove();
+  }
+}
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+const baseName = () => S.name.replace(/\.[^.]+$/, '') || 'document';
+$('details').addEventListener('click', async (e) => {
+  const a = e.target.closest('[data-n]');
+  if (a) { select(+a.dataset.n, 'reveal'); return; }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const d = S.doc, n = S.sel;
+  switch (b.dataset.act) {
+    case 'copyPath': copy(d.path(n)); break;
+    case 'copyText': copy(d.textContent(n)); break;
+    case 'copyXml': {
+      if (d.end[n] - d.start[n] > 20e6) { toast('Too big for the clipboard. Use Save this part.', true); break; }
+      copy(d.pretty(n, '  ').text); break;
+    }
+    case 'saveXml': {
+      const out = [];
+      try { await runJob(d.prettyGen(n, '  ', out), 'Formatting <' + d.name(n) + '>…'); } catch (err) { break; }
+      download(new Blob(out, { type: 'application/xml' }), baseName() + '.' + d.name(n).replace(/[^\w.-]/g, '_') + '.xml');
+      break;
+    }
+    case 'table': showTablePath(+b.dataset.p); break;
+    case 'expand': S.exp.fill(1, n, d.lastDesc[n] + 1); refreshTree(n); break;
+    case 'same': runPath('//' + d.name(n)); break;
+  }
+});
+
+// ---------------- side tabs & results ----------------
+function setSide(which) {
+  S.side = which;
+  document.querySelectorAll('[data-side]').forEach((b) => b.classList.toggle('on', b.dataset.side === which));
+  $('details').hidden = which !== 'details';
+  $('results').hidden = which !== 'results';
+  if (which === 'results') resList.render();
+}
+document.querySelectorAll('[data-side]').forEach((b) => b.onclick = () => setSide(b.dataset.side));
+const resList = VList($('resScroll'), $('resSpacer'), $('resRows'), 48, (r) => resultHTML(r));
+function resultHTML(r) {
+  const d = S.doc, n = S.hits[r];
+  const anc = []; let p = d.parent[n];
+  for (; p > 0 && anc.length < 4; p = d.parent[p]) anc.push(d.name(p));
+  const crumbs = (p > 0 ? '… › ' : '') + anc.reverse().join(' › ');
+  return '<div class="res' + (r === S.hitIdx ? ' cur' : '') + '" data-r="' + r + '"><div class="rl">' + nodeInner(n) + '</div><div class="rc">' + esc(crumbs || '(top level)') + '</div></div>';
+}
+$('resRows').addEventListener('click', (e) => { const r = e.target.closest('.res'); if (r) goHit(+r.dataset.r); });
+
+// ---------------- search ----------------
+const qEl = $('q'), modeEl = $('mode');
+function syncSearchUI() {
+  const path = modeEl.value === 'path';
+  qEl.placeholder = path ? '//item[@id="42"]   /root/item[3]/name   //order[total > 100]' : 'Search the XML (Ctrl+F), then Enter';
+  ['optCase', 'optWord', 'optRegex', 'scopeBtn'].forEach((id) => $(id).hidden = path);
+  $('optCase').classList.toggle('on', S.opts.caseSensitive);
+  $('optWord').classList.toggle('on', S.opts.wholeWord);
+  $('optRegex').classList.toggle('on', S.opts.regex);
+  const sc = S.opts.scopes, on = Object.values(sc).filter(Boolean).length;
+  $('scopeBtn').textContent = 'In: ' + (on === 5 ? 'all' : on === 0 ? 'none' : on) + ' ▾';
+  $('scopeBtn').classList.toggle('on', on !== 5);
+}
+modeEl.onchange = () => { S.lastQuery = null; syncSearchUI(); qEl.focus(); };
+['optCase', 'optWord', 'optRegex'].forEach((id) => $(id).onclick = () => {
+  const k = id === 'optCase' ? 'caseSensitive' : id === 'optWord' ? 'wholeWord' : 'regex';
+  S.opts[k] = !S.opts[k]; S.lastQuery = null; syncSearchUI(); qEl.focus();
+});
+$('scopeBtn').onclick = (e) => { e.stopPropagation(); $('scopePop').hidden = !$('scopePop').hidden; };
+$('scopePop').addEventListener('click', (e) => e.stopPropagation());
+$('scopePop').querySelectorAll('input').forEach((c) => c.onchange = () => { S.opts.scopes[c.dataset.scope] = c.checked; S.lastQuery = null; syncSearchUI(); });
+document.addEventListener('click', () => { $('scopePop').hidden = true; });
+
+function queryKey() { return modeEl.value + '\u0000' + qEl.value + '\u0000' + JSON.stringify(S.opts); }
+function clearSearch() {
+  S.hits = null; S.hitMark = null; S.hitIdx = -1; S.lastQuery = null;
+  $('hitInfo').textContent = ''; $('resCount').hidden = true;
+  resList.setCount(0, 0); tree.render();
+}
+function setHits(hits, label) {
+  const d = S.doc;
+  S.hits = hits; S.hitMark = new Uint8Array(d.n);
+  for (let k = 0; k < hits.length; k++) S.hitMark[hits[k]] = 1;
+  S.hitIdx = -1;
+  $('resCount').hidden = false; $('resCount').textContent = hits.length >= 1000 ? Math.round(hits.length / 1000) + 'k' : hits.length;
+  resList.setCount(hits.length, 0);
+  if (!hits.length) { $('hitInfo').textContent = 'No matches'; tree.render(); return; }
+  setSide('results');
+  goHit(0);
+  if (label) toast(label);
+}
+function updateHitInfo() {
+  if (!S.hits) return;
+  $('hitInfo').textContent = fmt(S.hitIdx + 1) + ' / ' + fmt(S.hits.length) + (S.capped ? '+' : '');
+}
+function goHit(k) {
+  if (!S.hits || !S.hits.length) return;
+  k = (k + S.hits.length) % S.hits.length;
+  S.hitIdx = k;
+  const n = S.hits[k];
+  // in the Table tab, stay there when the match is inside one of its rows
+  if (S.tab === 'table' && tableRowOf(n) >= 0) {
+    S.sel = n; reveal(n); renderDetails(n); focusTableRow();
+  } else {
+    if (S.tab !== 'tree') setTab('tree');
+    S.sel = n; reveal(n); renderDetails(n);
+  }
+  updateHitInfo();
+  resList.ensureVisible(k);
+}
+// is any search match inside the subtree of `rec`? (hits are sorted)
+function hasHitIn(rec) {
+  const h = S.hits; if (!h || !h.length) return false;
+  let lo = 0, hi = h.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (h[m] < rec) lo = m + 1; else hi = m; }
+  return lo < h.length && h[lo] <= S.doc.lastDesc[rec];
+}
+async function runSearch() {
+  if (!S.doc) return;
+  const q = qEl.value;
+  if (!q.trim()) { clearSearch(); return; }
+  if (job) { toast('Still working on the last task'); return; }
+  if (modeEl.value === 'path') return runPath(q);
+  let res;
+  try { res = await runJob(S.doc.searchGen(q, S.opts), 'Searching for "' + trunc(q, 40) + '"…'); }
+  catch (e) { if (e.message !== 'cancelled') toast(e.message, true); return; }
+  S.lastQuery = queryKey(); S.capped = res.capped; S.matches = res.matches;
+  setHits(res.hits, res.hits.length ? fmt(res.matches) + (res.capped ? '+' : '') + ' matches in ' + fmt(res.hits.length) + ' nodes' : '');
+}
+async function runPath(expr) {
+  if (!S.doc) return;
+  if (job) { toast('Still working on the last task'); return; }
+  modeEl.value = 'path'; qEl.value = expr; syncSearchUI();
+  showProgress('Running path…'); setProgress(0.5); await nextFrame();
+  let nodes;
+  try { nodes = S.doc.xpath(expr); }
+  catch (e) { hideProgress(); toast(e.message, true); return; }
+  hideProgress();
+  const d = S.doc, rows = []; let last = -1;
+  for (const n of nodes) { const r = d.rowOf(n); if (r !== last && r > 0) { rows.push(r); last = r; } }
+  const hits = Int32Array.from(rows).sort();
+  S.lastQuery = queryKey(); S.capped = false;
+  setHits(hits, hits.length ? fmt(hits.length) + ' nodes match' : '');
+}
+qEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (S.hits && S.lastQuery === queryKey()) goHit(S.hitIdx + (e.shiftKey ? -1 : 1));
+    else runSearch();
+  } else if (e.key === 'Escape') { qEl.blur(); $('treeScroll').focus(); }
+});
+$('nextHit').onclick = () => { if (S.hits && S.lastQuery === queryKey()) goHit(S.hitIdx + 1); else runSearch(); };
+$('prevHit').onclick = () => { if (S.hits) goHit(S.hitIdx - 1); };
+
+// ---------------- tabs ----------------
+function setTab(t, skipSync) {
+  S.tab = t;
+  document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  $('treeView').classList.toggle('on', t === 'tree');
+  $('tableView').classList.toggle('on', t === 'table');
+  $('statsView').classList.toggle('on', t === 'stats');
+  $('treeTools').style.visibility = t === 'tree' ? 'visible' : 'hidden';
+  if (t === 'tree') tree.render();
+  if (t === 'table' && !skipSync) syncTable();
+  if (t === 'stats' && !S.stats) buildStats();
+}
+document.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { if (S.doc) setTab(b.dataset.tab); });
+
+// ---------------- table ----------------
+const tbl = VList($('tScroll'), $('tSpacer'), $('tRows'), 28, (r) => tableRowHTML(r));
+$('tScroll').addEventListener('scroll', () => { $('tHead').scrollLeft = $('tScroll').scrollLeft; });
+// the most frequent child element name of n and how often it occurs
+function topChild(n) {
+  const d = S.doc, counts = new Map(); let bestId = -1, best = 0;
+  for (let k = d.firstChild[n]; k >= 0; k = d.nextSibling[k]) if (d.type[k] === X.EL) {
+    const c = (counts.get(d.nameId[k]) || 0) + 1; counts.set(d.nameId[k], c);
+    if (c > best) { best = c; bestId = d.nameId[k]; }
+  }
+  return { nameId: bestId, count: best };
+}
+// The table shows every element on one structural path across the whole file
+// (all <line> of all invoices, not just one invoice's). It follows the selection:
+// opening the Table tab shows the list the selected node belongs to, on its row.
+function tableRowOf(n) {
+  const t = S.table; if (!t || n <= 0) return -1;
+  const rows = t.rows; let lo = 0, hi = rows.length - 1, at = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (rows[m] <= n) { at = m; lo = m + 1; } else hi = m - 1; }
+  return at >= 0 && n <= S.doc.lastDesc[rows[at]] ? at : -1;
+}
+function focusTableRow() {
+  const i = tableRowOf(S.sel);
+  if (i >= 0 && !tbl.isVisible(i)) tbl.scrollToRow(i, true); else tbl.render();
+}
+function syncTable() {
+  const d = S.doc;
+  // keep the current table while the selection is inside one of its rows
+  if (S.table && tableRowOf(S.sel) >= 0) { focusTableRow(); return; }
+  let p = S.sel > 0 ? d.tablePathFor(S.sel) : -1;
+  if (p < 0 && S.table) { tbl.render(); return; }
+  if (p < 0) p = d.bestTablePath();
+  if (p < 0) { $('tHead').innerHTML = ''; $('tRows').innerHTML = '<div class="placeholder">Nothing in this file repeats, so there is no list to show as rows.</div>'; return; }
+  if (!S.table || S.table.p !== p) openTablePath(p);
+  focusTableRow();
+}
+function showTablePath(p) {
+  openTablePath(p);
+  setTab('table', true);
+  focusTableRow();
+}
+function openTablePath(p) {
+  const d = S.doc, pi = d.pathInfo();
+  const model = d.pathTable(p);
+  S.table = { p, model, rows: model.records };
+  const paths = d.repeatingPaths();
+  $('recName').innerHTML = paths.slice(0, 400).map((q) => {
+    const full = d.pathString(q);
+    return '<option value="' + q + '"' + (q === p ? ' selected' : '') + ' title="' + esc(full) + '">&lt;' + esc(d.names[pi.nameId[q]]) + '&gt; × ' + fmt(pi.count[q]) + '   ' + esc(full.length > 60 ? '…' + full.slice(-58) : full) + '</option>';
+  }).join('');
+  $('tParent').textContent = model.ctxNames.length ? 'with columns from each ' + model.ctxNames.map((n) => '<' + n + '>').join(' and ') : '';
+  $('tFilter').value = '';
+  // column widths from the header and a sample of values
+  const cols = model.cols, widths = cols.map((c) => c.length);
+  const sample = Math.min(model.records.length, 60);
+  for (let r = 0; r < sample; r++) d.tableRow(model.records[r], model).forEach((v, i) => { const l = Math.min(oneLine(v).length, 60); if (l > widths[i]) widths[i] = l; });
+  const idxW = Math.max(48, String(model.records.length).length * 8 + 22);
+  const px = widths.map((w) => Math.round(Math.max(70, Math.min(340, w * 7.6 + 24))));
+  const tcols = idxW + 'px ' + px.map((w) => w + 'px').join(' ');
+  const totalW = idxW + px.reduce((a, b) => a + b, 0);
+  for (const el of [$('tHead'), $('tRows')]) el.style.setProperty('--tcols', tcols);
+  $('tSpacer').style.width = totalW + 'px';
+  $('tHead').innerHTML = '<div class="trow" style="width:' + (totalW + 40) + 'px"><span class="c i">#</span>' + cols.map((c) => '<span class="c' + (c.includes('@') ? ' attr' : '') + '" title="' + esc(c) + '">' + esc(c) + '</span>').join('') + '</div>';
+  updateTableCount();
+  tbl.setCount(S.table.rows.length, 0);
+  $('tScroll').scrollLeft = 0;
+}
+function updateTableCount() {
+  const t = S.table;
+  $('tCount').textContent = (t.rows.length !== t.model.records.length ? fmt(t.rows.length) + ' of ' : '') + fmt(t.model.records.length) + ' rows · ' + t.model.cols.length + ' columns';
+}
+function tableRowHTML(r) {
+  const t = S.table, rec = t.rows[r], vals = S.doc.tableRow(rec, t.model);
+  const on = S.sel >= rec && S.sel <= S.doc.lastDesc[rec];
+  let h = '<div class="trow' + (on ? ' sel' : hasHitIn(rec) ? ' hit' : '') + '" data-n="' + rec + '"><span class="c i">' + fmt(r + 1) + '</span>';
+  for (const v of vals) { const s = oneLine(v); h += '<span class="c" title="' + esc(trunc(s, 400)) + '">' + markCell(trunc(s, 200), t.q) + '</span>'; }
+  return h + '</div>';
+}
+// escape a cell and highlight the table search text in it
+function markCell(s, q) {
+  if (!q) return esc(s);
+  const low = s.toLowerCase(); let out = '', at = 0, i;
+  while ((i = low.indexOf(q, at)) >= 0) { out += esc(s.slice(at, i)) + '<mark>' + esc(s.slice(i, i + q.length)) + '</mark>'; at = i + q.length; }
+  return out + esc(s.slice(at));
+}
+$('tRows').addEventListener('click', (e) => { const r = e.target.closest('.trow'); if (r) { S.sel = +r.dataset.n; renderDetails(S.sel); setSide('details'); tbl.render(); } });
+$('tRows').addEventListener('dblclick', (e) => { const r = e.target.closest('.trow'); if (r) { setTab('tree'); select(+r.dataset.n, 'reveal'); } });
+$('recName').onchange = () => { openTablePath(+$('recName').value); focusTableRow(); };
+let filterTimer = 0;
+$('tFilter').addEventListener('input', () => { clearTimeout(filterTimer); filterTimer = setTimeout(applyFilter, 300); });
+function* filterGen(q) {
+  const d = S.doc, t = S.table, recs = t.model.records, out = [], ql = q.toLowerCase();
+  for (let i = 0; i < recs.length; i++) {
+    if ((i & 511) === 0) yield i / recs.length;
+    const vals = d.tableRow(recs[i], t.model);
+    for (const v of vals) if (v && v.toLowerCase().includes(ql)) { out.push(recs[i]); break; }
+  }
+  return Int32Array.from(out);
+}
+async function applyFilter() {
+  const t = S.table; if (!t) return;
+  const q = $('tFilter').value.trim();
+  if (job) { filterTimer = setTimeout(applyFilter, 300); return; }
+  if (!q) t.rows = t.model.records;
+  else { try { t.rows = await runJob(filterGen(q), 'Searching the table…'); } catch (e) { return; } }
+  t.q = q.toLowerCase();
+  updateTableCount(); tbl.setCount(t.rows.length, 0);
+}
+function* csvGen(out) {
+  const d = S.doc, t = S.table, cols = t.model.cols, rows = t.rows;
+  const cell = (v) => /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  let buf = ['﻿' + cols.map(cell).join(',') + '\r\n'];
+  for (let i = 0; i < rows.length; i++) {
+    if ((i & 1023) === 0) { yield i / rows.length; if (buf.length > 4096) { out.push(buf.join('')); buf = []; } }
+    buf.push(d.tableRow(rows[i], t.model).map(cell).join(',') + '\r\n');
+  }
+  out.push(buf.join(''));
+}
+async function exportXlsx() {
+  if (!S.doc || job) return;
+  if (!S.table) { setTab('table'); if (!S.table) { toast('Nothing in this file repeats, so there are no rows to export', true); return; } }
+  const d = S.doc, t = S.table, rows = t.rows, model = t.model;
+  const recName = d.names[d.pathInfo().nameId[t.p]];
+  if (rows.length > 3000000) { toast('Over 3 million rows. Search the table first to narrow them down.', true); return; }
+  let res;
+  try {
+    res = await runJob(X.xlsxGen([{ name: recName, cols: model.cols, count: rows.length, row: (i) => d.tableRow(rows[i], model) }]), 'Writing ' + fmt(rows.length) + ' rows to Excel…');
+    showProgress('Compressing the workbook…'); setProgress(0.95);
+    res.parts = await X.zipAsync(res.files);
+  } catch (e) { if (e.message !== 'cancelled') toast(e.message, true); return; }
+  finally { hideProgress(); }
+  const file = baseName() + '.' + recName.replace(/[^\w.-]/g, '_') + (t.q ? '.filtered' : '') + '.xlsx';
+  download(new Blob(res.parts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), file);
+  toast('Saved ' + file + (res.sheets > 1 ? ' (' + res.sheets + ' sheets, Excel holds about a million rows per sheet)' : ''));
+}
+$('tXlsx').onclick = exportXlsx;
+$('xlsxTop').onclick = exportXlsx;
+$('tCsv').onclick = async () => {
+  if (!S.table || job) return;
+  const out = [];
+  try { await runJob(csvGen(out), 'Writing CSV…'); } catch (e) { return; }
+  download(new Blob(out, { type: 'text/csv' }), baseName() + '.' + S.doc.names[S.doc.pathInfo().nameId[S.table.p]].replace(/[^\w.-]/g, '_') + '.csv');
+};
+
+// ---------------- overview ----------------
+async function buildStats() {
+  const el = $('stats');
+  el.innerHTML = '<div class="placeholder">Reading the structure…</div>';
+  let st;
+  try { st = await runJob(S.doc.statsGen(), 'Building the overview…'); }
+  catch (e) { el.innerHTML = '<div class="placeholder">Overview cancelled. <a id="retryStats">Build it again</a></div>'; $('retryStats').onclick = buildStats; return; }
+  S.stats = st; renderStats();
+}
+function bars(items, kind, total) {
+  const max = items.length ? items[0].count : 1;
+  return items.map((it) => '<div class="brow' + (kind === 'attr' ? ' attr' : '') + '" data-x="' + esc(kind === 'attr' ? '//*[@' + it.name + ']' : '//' + it.name) + '" title="' + esc(it.name) + ' · ' + fmt(it.count) + (total ? ' (' + (it.count / total * 100).toFixed(1) + '%)' : '') + '">' +
+    '<span class="bl">' + (kind === 'attr' ? '@' : '') + esc(it.name) + '</span><span class="bt"><i style="width:' + Math.max(1.5, it.count / max * 100) + '%"></i></span><span class="bn">' + fmt(it.count) + '</span></div>').join('');
+}
+function renderStats() {
+  const d = S.doc, st = S.stats, el = $('stats');
+  const tc = st.typeCount;
+  let h = '<div class="cards">' +
+    '<div class="card"><span>Elements</span><b>' + fmt(tc[1]) + '</b></div>' +
+    '<div class="card"><span>Distinct element names</span><b>' + fmt(st.elements.length) + '</b></div>' +
+    '<div class="card"><span>Attributes</span><b>' + fmt(st.attrTotal) + '</b></div>' +
+    '<div class="card"><span>Text nodes</span><b>' + fmt(tc[2] + tc[3]) + '</b></div>' +
+    '<div class="card"><span>Deepest level</span><b>' + fmt(st.maxDepth) + '</b></div>' +
+    '<div class="card"><span>Distinct paths</span><b>' + fmt(st.paths.length - 1) + (st.pathOverflow ? '+' : '') + '</b></div>' +
+    '<div class="card"><span>File size</span><b>' + bytes(S.size) + '</b></div>' +
+    (tc[4] ? '<div class="card"><span>Comments</span><b>' + fmt(tc[4]) + '</b></div>' : '') +
+    '</div><div class="panels">';
+  // structure outline
+  const kids = st.paths.map(() => []);
+  for (let i = 1; i < st.paths.length; i++) kids[st.paths[i].parent].push(i);
+  let budget = 4000;
+  const xp = (i) => { const parts = []; for (let k = i; k > 0; k = st.paths[k].parent) parts.push(d.names[st.paths[k].nameId]); return '/' + parts.reverse().join('/'); };
+  const outline = (i) => {
+    if (budget-- <= 0) return '';
+    const p = st.paths[i], nm = esc(d.names[p.nameId]);
+    const line = '<a data-x="' + esc(xp(i)) + '">' + nm + '</a><span class="n">× ' + fmt(p.count) + '</span>';
+    if (!kids[i].length) return '<div class="leaf">' + line + '</div>';
+    return '<details' + (p.depth <= 3 ? ' open' : '') + '><summary>' + line + '</summary><div class="kids">' + kids[i].map(outline).join('') + '</div></details>';
+  };
+  h += '<div class="panel wide"><h4>Structure <small>every distinct path, with how many times it appears. Click one to find it.</small></h4><div class="outline">' + kids[0].map(outline).join('') + (budget < 0 ? '<div class="muted">…more paths not shown</div>' : '') + '</div></div>';
+  h += '<div class="panel"><h4>Most used elements <small>' + fmt(st.elements.length) + ' names</small></h4>' + bars(st.elements.slice(0, 25), 'el', tc[1]) + '</div>';
+  if (st.attributes.length) h += '<div class="panel"><h4>Attributes <small>' + fmt(st.attributes.length) + ' names</small></h4>' + bars(st.attributes.slice(0, 25), 'attr', 0) + '</div>';
+  if (st.top.length) {
+    h += '<div class="panel"><h4>Biggest lists <small>good candidates for the Table view</small></h4>';
+    for (const tp of st.top) h += '<div class="list-row"><span class="grow" title="' + esc(d.path(tp.node)) + '">' + esc(trunc(d.path(tp.node), 70)) + '</span><span class="muted">' + fmt(tp.count) + '</span><button class="chip" data-show="' + tp.node + '">Show</button><button class="chip" data-tbl="' + tp.node + '">Table</button></div>';
+    h += '</div>';
+  }
+  const dh = st.depthHist.map((c, i) => ({ name: 'Level ' + i, count: c || 0 })).slice(1);
+  const dmax = Math.max(1, ...dh.map((x) => x.count));
+  h += '<div class="panel"><h4>Elements per level</h4>' + dh.slice(0, 40).map((x) => '<div class="brow" style="cursor:default"><span class="bl" style="color:var(--fg);font-family:inherit">' + x.name + '</span><span class="bt"><i style="width:' + Math.max(1.5, x.count / dmax * 100) + '%"></i></span><span class="bn">' + fmt(x.count) + '</span></div>').join('') + '</div>';
+  if (d.warnCount) {
+    h += '<div class="panel wide" id="warnPanel"><h4>Problems in the file <small>' + fmt(d.warnCount) + (d.warnCount > d.warnings.length ? ', first ' + d.warnings.length + ' listed' : '') + '</small></h4>';
+    for (const w of d.warnings) h += '<div class="warn-row" data-at="' + w.at + '"><b>Line ' + fmt(w.line) + ', col ' + fmt(w.col) + '</b> · ' + esc(w.msg) + '</div>';
+    h += '</div>';
+  }
+  h += '</div>';
+  el.innerHTML = h;
+}
+$('stats').addEventListener('click', (e) => {
+  const x = e.target.closest('[data-x]');
+  if (x) { e.preventDefault(); runPath(x.dataset.x); return; }
+  const s = e.target.closest('[data-show]'); if (s) { setTab('tree'); select(+s.dataset.show, 'reveal'); return; }
+  const t = e.target.closest('[data-tbl]');
+  if (t) {
+    const d = S.doc, n = +t.dataset.tbl, tc = topChild(n);
+    for (let k = d.firstChild[n]; k >= 0; k = d.nextSibling[k]) if (d.type[k] === X.EL && d.nameId[k] === tc.nameId) { showTablePath(d.pathInfo().pathOf[k]); break; }
+    return;
+  }
+  const w = e.target.closest('[data-at]'); if (w) { const n = S.doc.nodeAt(+w.dataset.at); setTab('tree'); select(n, 'reveal'); }
+});
+
+// ---------------- save formatted ----------------
+$('saveFmt').onclick = async () => {
+  if (!S.doc || job) return;
+  const out = [];
+  try { await runJob(S.doc.prettyGen(0, '  ', out), 'Formatting the whole file…', true); }
+  catch (e) { if (e.message !== 'cancelled') toast(e.message, true); return; }
+  download(new Blob(out, { type: 'application/xml' }), baseName() + '.formatted.xml');
+  toast('Saved ' + baseName() + '.formatted.xml to your downloads');
+};
+
+// ---------------- open ----------------
+function sniffEncoding(b) {
+  if (b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF) return 'utf-8';
+  if (b[0] === 0xFF && b[1] === 0xFE) return 'utf-16le';
+  if (b[0] === 0xFE && b[1] === 0xFF) return 'utf-16be';
+  if (b[0] === 0x3C && b[1] === 0x00) return 'utf-16le';
+  if (b[0] === 0x00 && b[1] === 0x3C) return 'utf-16be';
+  let head = ''; for (let i = 0; i < b.length; i++) head += String.fromCharCode(b[i]);
+  const m = /^\s*<\?xml[^>]*encoding\s*=\s*["']([A-Za-z0-9._:-]+)["']/.exec(head);
+  if (m) { try { new TextDecoder(m[1]); return m[1].toLowerCase(); } catch (_) { /* unknown label */ } }
+  return 'utf-8';
+}
+function showEmpty() { document.body.classList.add('nodoc'); $('empty').hidden = false; }
+function resetState() {
+  S.doc = null; S.exp = null; S.vis = null; S.visN = 0; S.sel = -1; S.stats = null; S.table = null;
+  S.hits = null; S.hitMark = null; S.hitIdx = -1; S.lastQuery = null;
+  $('hitInfo').textContent = ''; $('resCount').hidden = true; $('stats').innerHTML = '';
+  $('tHead').innerHTML = ''; $('tRows').innerHTML = '';
+}
+async function openFile(file) {
+  if (job) { toast('Still working on the last task'); return; }
+  const name = file.name || 'document.xml';
+  showProgress('Reading ' + name + '…'); setProgress(0.02);
+  let text, enc;
+  try {
+    const buf = await file.arrayBuffer();
+    enc = sniffEncoding(new Uint8Array(buf, 0, Math.min(2048, buf.byteLength)));
+    text = new TextDecoder(enc).decode(buf);
+  } catch (e) { hideProgress(); toast('Could not read the file: ' + e.message, true); return; }
+  resetState();
+  const t0 = performance.now();
+  let doc;
+  try {
+    doc = await runJob(X.parseGen(text), 'Reading the structure of ' + name + '…', true);
+    await runJob(doc.pathInfoGen(), 'Mapping the lists in ' + name + '…', true);
+  }
+  catch (e) { if (e.message !== 'cancelled') toast('Could not parse: ' + e.message, true); showEmpty(); return; }
+  S.doc = doc; S.name = name; S.size = file.size; S.enc = enc; S.parseMs = performance.now() - t0;
+  S.exp = new Uint8Array(doc.n); S.vis = new Int32Array(doc.n);
+  if (doc.rootEl >= 0) { S.exp[doc.rootEl] = 1; if (doc.elCount[doc.rootEl] <= 40) for (let k = doc.firstChild[doc.rootEl]; k >= 0; k = doc.nextSibling[k]) if (doc.elCount[k] <= 40) S.exp[k] = 1; }
+  document.body.classList.remove('nodoc'); $('empty').hidden = true;
+  document.title = name + ' · XML Viewer';
+  rebuildVisible(); tree.setCount(S.visN, 0);
+  setTab('tree'); setSide('details');
+  select(doc.rootEl >= 0 ? doc.rootEl : (S.visN ? S.vis[0] : -1));
+  resList.setCount(0, 0);
+  updateStatus();
+  $('treeScroll').focus();
+  if (doc.warnCount) toast(fmt(doc.warnCount) + ' problem' + (doc.warnCount > 1 ? 's' : '') + ' found in the file. See Overview.', true);
+}
+function updateStatus() {
+  const d = S.doc;
+  $('status').innerHTML = '<span><b>' + esc(S.name) + '</b></span><span>' + bytes(S.size) + '</span><span>' + fmt(d.elTotal) + ' elements</span><span>' + esc(S.enc.toUpperCase()) + '</span><span>read in ' + (S.parseMs / 1000).toFixed(1) + ' s</span>' +
+    (d.warnCount ? '<a class="w" id="warnLink">' + fmt(d.warnCount) + ' problem' + (d.warnCount > 1 ? 's' : '') + '</a>' : '<span>well formed</span>');
+  const wl = $('warnLink'); if (wl) wl.onclick = () => { setTab('stats'); setTimeout(() => { const p = $('warnPanel'); if (p) p.scrollIntoView({ behavior: 'smooth' }); }, 50); };
+}
+const fileInput = $('fileInput');
+$('openBtn').onclick = () => fileInput.click();
+$('openBtn2').onclick = () => fileInput.click();
+fileInput.onchange = () => { const f = fileInput.files[0]; fileInput.value = ''; if (f) openFile(f); };
+let dragDepth = 0;
+window.addEventListener('dragenter', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { dragDepth++; $('drop').hidden = false; e.preventDefault(); } });
+window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('drop').hidden = true; });
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; $('drop').hidden = true; const f = e.dataTransfer.files[0]; if (f) openFile(f); });
+
+// ---------------- splitter, theme, keys ----------------
+(() => {
+  const sp = $('splitter'); let startX = 0, startW = 0;
+  sp.addEventListener('pointerdown', (e) => {
+    startX = e.clientX; startW = document.querySelector('.side').getBoundingClientRect().width;
+    sp.setPointerCapture(e.pointerId); sp.classList.add('drag');
+  });
+  sp.addEventListener('pointermove', (e) => {
+    if (!sp.classList.contains('drag')) return;
+    const w = Math.max(260, Math.min(window.innerWidth - 320, startW + (startX - e.clientX)));
+    document.querySelector('main').style.setProperty('--side', w + 'px');
+  });
+  sp.addEventListener('pointerup', () => sp.classList.remove('drag'));
+})();
+function setTheme(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem('xv-theme', t); } catch (_) { /* file:// may block storage */ } }
+let savedTheme = null; try { savedTheme = localStorage.getItem('xv-theme'); } catch (_) { /* ignore */ }
+setTheme(savedTheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+$('themeBtn').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+window.addEventListener('keydown', (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); fileInput.click(); }
+  else if (mod && e.key.toLowerCase() === 'f' && S.doc) { e.preventDefault(); qEl.focus(); qEl.select(); }
+  else if ((e.key === 'F3' || (mod && e.key.toLowerCase() === 'g')) && S.hits) { e.preventDefault(); goHit(S.hitIdx + (e.shiftKey ? -1 : 1)); }
+});
+
+syncSearchUI();
+renderDetails(-1);
+window.XV = { openFile, runPath, state: S };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# Tables built from your own XML files: your data, never commit them
+explorer/data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.building
+
+# test leftovers
+test/.excel-check.xlsx
+*.xlsx
+node_modules/
+.DS_Store
+Thumbs.db
