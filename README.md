@@ -53,6 +53,14 @@ Using it:
 - inside a record, a related list with exactly one entry (one Discount, the one Contract
   it points at) shows as a box with its fields; two or more show as a table;
 - the search box at the top searches every table in every file (Ctrl+K);
+- **Query** (top of the left side) runs SQL over every table of every file. Tables are
+  named `file__Element` (`invoices__Invoice`); every table has `_id` and `_parent` (the
+  `_id` of the record it sits in). **Examples** has ready queries built from your own
+  tables and links (records with their children, records across files, records with no
+  match, counts). Results show in the same grid: a value that is a record key or a lookup
+  opens that record on the right, and so does clicking a row, so you can keep drilling.
+  Queries are read-only (only SELECT runs, on a read-only connection, stopped after two
+  minutes). **Save** keeps a query for this folder; **Export to Excel** saves every row;
 - the button at the top left hides or shows the tables (Ctrl+B), and the corner button
   on the list and on the record makes that pane fill the window; Esc goes back.
 

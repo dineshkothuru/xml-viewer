@@ -75,6 +75,26 @@ main.max-detail .dbody{max-width:1100px;margin:0 auto}
 .icon-btn.sm svg{width:15px;height:15px}
 .icon-btn.on{background:var(--accent-soft);border-color:var(--accent-soft);color:var(--accent)}
 .lfacts{font-size:12px;color:var(--muted)}
+.qitem{margin-bottom:12px;border:1px solid var(--line);font-weight:600}
+.qitem svg{width:15px;height:15px;color:var(--accent);flex-shrink:0}
+.qsql{width:100%;min-height:120px;height:150px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px/1.55 var(--mono);background:var(--bg);color:var(--fg);outline:none;tab-size:2}
+.qsql:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.qhelp{display:flex;align-items:center;gap:8px;min-width:0}
+.qhelp select{height:28px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 6px;font-size:12px;max-width:240px;flex-shrink:0}
+.qcols{display:flex;gap:5px;overflow-x:auto;min-width:0;padding-bottom:2px}
+.qcols button{flex-shrink:0;height:24px;padding:0 8px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font:11.5px var(--mono);color:var(--tag)}
+.qcols button:hover{border-color:var(--accent)}
+.qcols button.tbl{color:var(--fg);font-weight:600;background:var(--hover)}
+.mwrap{position:relative}
+.qmenu{right:0;top:34px;width:380px;max-height:62vh;overflow:auto}
+.qmenu .mg{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;padding:8px 10px 2px}
+.qmenu .qx{display:flex;align-items:center;gap:6px}
+.qmenu .qx button:first-child{flex:1}
+.qmenu .qx .del{width:26px;flex:none;align-items:center;color:var(--muted)}
+.qerr{color:var(--bad)}
+.kbd{font-size:10.5px;opacity:.8;border:1px solid rgba(255,255,255,.4);border-radius:4px;padding:0 4px;margin-left:2px}
+.ghead .c.lnk::after{content:" ↗";color:var(--accent);font-family:system-ui}
+.grow-row .c a{cursor:pointer}
 .fgroup{margin-bottom:14px}
 .fname{display:flex;align-items:center;gap:7px;padding:4px 6px;font-size:11.5px;font-weight:650;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .fname svg{width:13px;height:13px}
@@ -437,7 +457,7 @@ document.querySelectorAll('.overlay').forEach((o) => o.addEventListener('click',
 // ---------------- sidebar ----------------
 function renderSide() {
   const st = S.st;
-  let h = '';
+  let h = `<div class="titem qitem${S.qmode ? ' on' : ''}" data-q="1" title="Write SQL across every file (read-only)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="tl">Query</span></div>`;
   for (const f of st.files) {
     const ts = st.tables.filter((t) => t.file_id === f.id);
     h += `<div class="fgroup"><div class="fname" title="${esc(f.name)} · ${bytes(f.size)}">${ICON_FILE}<span>${esc(f.name)}</span></div>`;
@@ -445,14 +465,17 @@ function renderSide() {
     const minDepth = Math.min(...ts.map((t) => t.depth));
     for (const t of ts) {
       const pad = 8 + Math.max(0, t.depth - minDepth - (t.is_root ? 0 : 1)) * 12;
-      h += `<div class="titem${t.is_root ? ' root' : ''}${S.list && S.list.t === t.name ? ' on' : ''}" data-t="${esc(t.name)}" style="padding-left:${t.is_root ? 8 : pad + 8}px" title="${esc(t.xpath)}">
+      h += `<div class="titem${t.is_root ? ' root' : ''}${!S.qmode && S.list && S.list.t === t.name ? ' on' : ''}" data-t="${esc(t.name)}" style="padding-left:${t.is_root ? 8 : pad + 8}px" title="${esc(t.xpath)}">
         <span class="tdot"></span><span class="tl">${t.is_root ? 'File details' : esc(t.label)}</span><span class="tn">${t.is_root ? '' : fmt(t.rows)}</span></div>`;
     }
     h += '</div>';
   }
   $('side').innerHTML = h;
 }
-$('side').addEventListener('click', (e) => { const t = e.target.closest('[data-t]'); if (t) openList(t.dataset.t); });
+$('side').addEventListener('click', (e) => {
+  if (e.target.closest('[data-q]')) { openQuery(); return; }
+  const t = e.target.closest('[data-t]'); if (t) openList(t.dataset.t);
+});
 
 // ---------------- virtual list ----------------
 function VList(scrollEl, spacerEl, rowsEl, rowH, renderRow) {
@@ -475,13 +498,14 @@ function VList(scrollEl, spacerEl, rowsEl, rowH, renderRow) {
   };
 }
 const PAGE = 200, ROWH = 31;
-const grid = VList($('gscroll'), $('gspacer'), $('grows'), ROWH, (r) => gridRow(r));
+const grid = VList($('gscroll'), $('gspacer'), $('grows'), ROWH, (r) => (S.qmode ? qRow(r) : gridRow(r)));
 $('gscroll').addEventListener('scroll', () => { $('ghead').scrollLeft = $('gscroll').scrollLeft; });
 
 // ---------------- list ----------------
 // filter: { parent, col, val, norm, text }
 function openList(tname, opts = {}) {
   const t = S.tables.get(tname); if (!t) return;
+  S.qmode = false;
   S.list = { t: tname, q: opts.q || '', sort: null, dir: 'asc', filter: opts.filter || null, total: 0, pages: new Map(), pending: new Set(), selId: opts.selId || null, gen: (S.list ? S.list.gen : 0) + 1 };
   renderSide();
   renderListHead();
@@ -508,7 +532,7 @@ async function fetchPage(page, first) {
   L.pending.add(page);
   try {
     const r = await api('/api/rows?' + listParams(L, { offset: page * PAGE, limit: PAGE }));
-    if (L !== S.list) return;
+    if (L !== S.list || S.qmode) return;
     L.pages.set(page, r.rows); L.total = r.total;
     if (first) { setColumns(S.tables.get(L.t), r.rows); grid.setCount(r.total); renderCount(); }
     else grid.render();
@@ -580,24 +604,219 @@ function renderCount() {
   el.textContent = (L.q || L.filter) && L.total !== t.rows ? `${fmt(L.total)} of ${fmt(t.rows)} rows` : `${fmt(L.total)} rows`;
 }
 $('ghead').addEventListener('click', (e) => {
+  if (S.qmode) { const q = e.target.closest('[data-qsort]'); if (q) sortQuery(+q.dataset.qsort); return; }
   const c = e.target.closest('[data-sort]'); if (!c) return;
   const L = S.list;
   if (L.sort === c.dataset.sort) L.dir = L.dir === 'asc' ? 'desc' : 'asc'; else { L.sort = c.dataset.sort; L.dir = 'asc'; }
   reloadList({});
 });
 $('grows').addEventListener('click', (e) => {
+  if (S.qmode) { const r = e.target.closest('[data-qr]'); if (r) openFromQuery(+r.dataset.qr, e.target.closest('[data-qc]')); return; }
   const r = e.target.closest('[data-id]'); if (!r) return;
   S.list.selId = +r.dataset.id; grid.render();
   openRecord(S.list.t, +r.dataset.id, 'reset');
 });
+// ---------------- SQL query ----------------
+// Read-only SQL over every table. Results use the same grid; a value that is a record
+// key (InvoiceNo, _id) or a lookup (InvoiceRef) opens that record, and so does a row.
+try { S.qsql = localStorage.getItem('xe-sql') || ''; } catch { S.qsql = ''; }
+const qn = (c) => '"' + String(c).replace(/"/g, '""') + '"';
+function openQuery() {
+  S.qmode = true;
+  renderSide();
+  renderQueryHead();
+  showQueryResult();
+  setTimeout(() => $('qsql').focus(), 0);
+}
+function renderQueryHead() {
+  const tables = S.st.tables.filter((t) => t.cols.length);
+  $('lhead').innerHTML = `
+    <div class="lrow1"><h2>Query</h2><span class="muted" id="qstatus" style="font-size:12.5px"></span><div class="grow"></div>
+      <div class="mwrap"><button class="btn sm" id="qexBtn">Examples ▾</button><div class="menu qmenu" id="qexMenu" hidden></div></div>
+      <div class="mwrap"><button class="btn sm" id="qsavedBtn">Saved ▾</button><div class="menu qmenu" id="qsavedMenu" hidden></div></div>
+      <button class="icon-btn sm" id="maxList" title="Full screen (Esc to go back)">${maxIcon('list')}</button></div>
+    <textarea id="qsql" class="qsql" spellcheck="false" placeholder="SELECT * FROM ${esc(tables.find((t) => !t.is_root)?.name || 'table')} WHERE …">${esc(S.qsql)}</textarea>
+    <div class="qhelp"><select id="qtbl" title="Pick a table to see its columns">${tables.map((t) => `<option value="${esc(t.name)}">${esc(t.is_root ? t.label + ' (file)' : t.label)}</option>`).join('')}</select><div class="qcols" id="qcols"></div></div>
+    <div class="lrow2"><button class="btn primary sm" id="qrun">Run <span class="kbd">Ctrl+Enter</span></button><button class="btn sm" id="qsave">Save</button>
+      <span class="muted" style="font-size:12px">Read-only. Click a value or a row to open that record.</span><div class="grow"></div>
+      <button class="btn sm" id="qexport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Export to Excel</button></div>`;
+  const fillCols = () => {
+    const t = S.tables.get($('qtbl').value);
+    $('qcols').innerHTML = `<button class="tbl" data-ins="${esc(t.name)}" title="Insert the table name">${esc(t.name)}</button>` +
+      t.cols.map((c) => `<button data-ins="${esc(qn(c.col))}" title="${esc(c.key)} · ${fmt(c.filled)} filled">${esc(c.col)}</button>`).join('');
+  };
+  const cur = S.list ? S.list.t : (tables.find((t) => !t.is_root) || tables[0]).name;
+  if (S.tables.has(cur)) $('qtbl').value = cur;
+  $('qtbl').onchange = fillCols; fillCols();
+  $('qcols').onclick = (e) => { const b = e.target.closest('[data-ins]'); if (b) insertSql(b.dataset.ins); };
+  $('qrun').onclick = runQuery;
+  $('qsave').onclick = saveQuery;
+  $('qexport').onclick = () => {
+    const sql = $('qsql').value; if (!sql.trim()) { toast('Write a query first', true); return; }
+    download('/api/query-export', 'Writing the query results to Excel', { sql, name: S.qname || 'Query' });
+  };
+  $('maxList').onclick = () => setMode(mode === 'max-list' ? '' : 'max-list');
+  $('qsql').addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runQuery(); }
+    else if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); insertSql('  '); }
+  });
+  $('qsql').addEventListener('input', () => { S.qsql = $('qsql').value; try { localStorage.setItem('xe-sql', S.qsql); } catch { /* ignore */ } });
+  const menu = (btn, box, fill) => { $(btn).onclick = async (e) => { e.stopPropagation(); const open = $(box).hidden; document.querySelectorAll('.qmenu').forEach((m) => { m.hidden = true; }); if (open) { await fill(); $(box).hidden = false; } }; };
+  menu('qexBtn', 'qexMenu', fillExamples);
+  menu('qsavedBtn', 'qsavedMenu', fillSaved);
+  updateQueryStatus();
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('.mwrap')) document.querySelectorAll('.qmenu').forEach((m) => { m.hidden = true; }); });
+function insertSql(text) {
+  const ta = $('qsql'), a = ta.selectionStart, b = ta.selectionEnd;
+  ta.value = ta.value.slice(0, a) + text + ta.value.slice(b);
+  ta.selectionStart = ta.selectionEnd = a + text.length; ta.focus();
+  ta.dispatchEvent(new Event('input'));
+}
+async function runQuery() {
+  const sql = $('qsql').value;
+  if (!sql.trim()) { toast('Write a query first, or pick one from Examples', true); return; }
+  $('qstatus').textContent = 'Running…';
+  const t0 = performance.now();
+  try {
+    const r = await post('/api/query', { sql });
+    S.qr = { ...r, sel: -1, order: null, sortCol: -1, dir: 1, took: Math.round(performance.now() - t0) };
+    showQueryResult();
+  } catch (e) { $('qstatus').innerHTML = `<span class="qerr">${esc(e.message)}</span>`; }
+}
+function updateQueryStatus() {
+  const R = S.qr, el = $('qstatus'); if (!el || !R) return;
+  el.textContent = `${fmt(R.rows.length)}${R.truncated ? '+' : ''} row${R.rows.length === 1 ? '' : 's'} · ${fmt(R.ms)} ms` + (R.truncated ? ' · the first 5,000 are shown, Export to Excel has them all' : '');
+}
+function showQueryResult() {
+  const R = S.qr;
+  if (!R) {
+    $('ghead').innerHTML = '<div class="placeholder" style="padding:40px 20px">Write a query, or pick one from <b>Examples</b>, then press Run.</div>';
+    $('gspacer').style.width = '100%'; grid.setCount(0); return;
+  }
+  R.vis = R.cols.map((c, j) => j).filter((j) => !R.cols[j].hidden);
+  const w = R.vis.map((j) => Math.min(String(R.cols[j].label).length + 2, 40));
+  for (const row of R.rows.slice(0, 60)) R.vis.forEach((j, k) => { const l = Math.min(String(row[j] ?? '').length, 48); if (l > w[k]) w[k] = l; });
+  const px = w.map((x) => Math.round(Math.max(80, Math.min(360, x * 7.4 + 24))));
+  const total = 62 + px.reduce((a, b) => a + b, 0);
+  for (const el of [$('ghead'), $('grows')]) el.style.setProperty('--gcols', '62px ' + px.map((x) => x + 'px').join(' '));
+  $('gspacer').style.width = total + 'px';
+  $('ghead').innerHTML = `<div class="grow-row" style="width:${total + 40}px"><span class="c i">#</span>` + R.vis.map((j) => {
+    const c = R.cols[j];
+    return `<span class="c${c.link ? ' lnk' : ''}" data-qsort="${j}" title="${esc(c.name)}${c.link ? ' · opens the ' + esc(c.link.label) : ''}">${esc(c.label)}${R.sortCol === j ? `<i>${R.dir > 0 ? '▲' : '▼'}</i>` : ''}</span>`;
+  }).join('') + '</div>';
+  grid.setCount(R.rows.length);
+  updateQueryStatus();
+}
+function qRow(r) {
+  const R = S.qr; if (!R) return '';
+  const i = R.order ? R.order[r] : r, row = R.rows[i];
+  let h = `<div class="grow-row${i === R.sel ? ' sel' : ''}" data-qr="${i}"><span class="c i">${fmt(r + 1)}</span>`;
+  for (const j of R.vis) {
+    const v = row[j], s = v === null || v === undefined ? '' : String(v);
+    h += R.cols[j].link && s !== ''
+      ? `<span class="c" title="Open the ${esc(R.cols[j].link.label)}"><a data-qc="${j}">${esc(trunc(s, 160))}</a></span>`
+      : `<span class="c" title="${esc(trunc(s, 300))}">${esc(trunc(s, 160))}</span>`;
+  }
+  return h + '</div>';
+}
+function sortQuery(j) {
+  const R = S.qr; if (!R) return;
+  R.dir = R.sortCol === j ? -R.dir : 1; R.sortCol = j;
+  const num = R.rows.every((r) => r[j] === null || r[j] === '' || !isNaN(Number(r[j])));
+  R.order = R.rows.map((_, i) => i).sort((a, b) => {
+    const x = R.rows[a][j], y = R.rows[b][j];
+    if (x === null || x === '') return 1; if (y === null || y === '') return -1;
+    return (num ? Number(x) - Number(y) : String(x).localeCompare(String(y))) * R.dir;
+  });
+  showQueryResult();
+}
+// a clicked value opens what it stands for; a clicked row opens its record (its _id if the
+// query has one, else the first value in the row that identifies a record)
+async function openFromQuery(i, cellEl) {
+  const R = S.qr, row = R.rows[i];
+  let j = cellEl ? +cellEl.dataset.qc : -1;
+  if (j < 0) j = R.cols.findIndex((c, k) => c.link && c.link.by === 'id' && row[k] !== null);
+  if (j < 0) j = R.cols.findIndex((c, k) => c.link && row[k] !== null && row[k] !== '');
+  R.sel = i; grid.render();
+  if (j < 0) { toast('Nothing in this row names a record. Add a key column such as _id to the query.', true); return; }
+  const l = R.cols[j].link, p = new URLSearchParams({ t: l.table, by: l.by, val: row[j] });
+  if (l.col) p.set('col', l.col); if (l.link) p.set('link', l.link);
+  try { const f = await api('/api/find?' + p); openRecord(f.table, f.id, 'reset'); } catch (e) { toast(e.message, true); }
+}
+// examples written from this folder's own tables and links
+function buildExamples() {
+  const T = S.st.tables, by = new Map(T.map((t) => [t.name, t]));
+  const title = (t) => (t.title_col ? qn(t.title_col) : '_id');
+  const recs = T.filter((t) => !t.is_root);
+  const top = recs.filter((t) => { const p = by.get(t.parent); return !p || p.is_root; }).sort((a, b) => b.rows - a.rows);
+  const ex = [];
+  for (const t of top.slice(0, 4)) ex.push({ g: 'Records', title: `Every ${t.label}`, sql: `SELECT *\nFROM ${t.name}\nLIMIT 1000` });
+  const main = top[0];
+  const nums = main ? main.cols.filter((c) => c.numeric && c.distinct > 10 && !/(id|no|number|pin|zip|code|phone)$/i.test(c.col)) : [];
+  const num = nums.find((c) => /amount|total|value|price|sum|limit|balance|cost|qty|quantity/i.test(c.key)) || nums[0];
+  if (num) ex.push({ g: 'Records', title: `${main.label} where ${keyName(num.key)} is over a value`, sql: `SELECT *\nFROM ${main.name}\nWHERE CAST(${qn(num.col)} AS REAL) > 1000\nORDER BY CAST(${qn(num.col)} AS REAL) DESC` });
+  const txts = main ? main.cols.filter((c) => !c.numeric && c.distinct > 2 && c.col !== main.title_col) : [];
+  const txt = txts.find((c) => /name|desc|text|party|customer|city|title|note|status|type/i.test(c.key)) || txts[0];
+  if (txt) ex.push({ g: 'Records', title: `${main.label} where ${keyName(txt.key)} contains a word`, sql: `SELECT *\nFROM ${main.name}\nWHERE ${qn(txt.col)} LIKE '%word%'` });
+  for (const c of recs) {
+    const p = by.get(c.parent); if (!p || p.is_root) continue;
+    ex.push({ g: 'Inside records', title: `${p.label} with its ${c.label} rows`, sql: `SELECT p.${title(p)} AS ${qn(p.label)}, c.*\nFROM ${c.name} c\nJOIN ${p.name} p ON p._id = c._parent\nLIMIT 1000` });
+  }
+  for (const l of (S.st.links || []).filter((x) => x.status === 'active')) {
+    const a = by.get(l.from_tbl), b = by.get(l.to_tbl); if (!a || !b) continue;
+    const on = l.normalized ? `b.${qn(l.to_col + '__n')} = a.${qn(l.from_col + '__n')}` : `b.${qn(l.to_col)} = a.${qn(l.from_col)}`;
+    const via = keyName(a.cols.find((c) => c.col === l.from_col)?.key || l.from_col);
+    ex.push({ g: 'Across files', title: `${a.label} with its ${b.label} (by ${via})`, sql: `SELECT a.*, b.${title(b)} AS ${qn(b.label)}\nFROM ${a.name} a\nLEFT JOIN ${b.name} b ON ${on}\nLIMIT 1000` });
+    ex.push({ g: 'Across files', title: `${b.label} with no ${a.label} (by ${via})`, sql: `SELECT b.*\nFROM ${b.name} b\nWHERE NOT EXISTS (\n  SELECT 1 FROM ${a.name} a WHERE ${on}\n)` });
+    ex.push({ g: 'Across files', title: `${a.label} whose ${via} finds no ${b.label}`, sql: `SELECT a.*\nFROM ${a.name} a\nLEFT JOIN ${b.name} b ON ${on}\nWHERE a.${qn(l.from_col)} <> '' AND b._id IS NULL` });
+  }
+  for (const t of top.slice(0, 3)) {
+    const c = t.cols.find((k) => k.distinct >= 2 && k.distinct <= 50 && k.filled > t.rows * 0.5);
+    if (c) ex.push({ g: 'Counts', title: `${t.label} count by ${keyName(c.key)}`, sql: `SELECT ${qn(c.col)}, COUNT(*) AS records\nFROM ${t.name}\nGROUP BY 1\nORDER BY 2 DESC` });
+  }
+  for (const c of recs.filter((k) => { const p = by.get(k.parent); return p && !p.is_root; }).slice(0, 3)) {
+    const p = by.get(c.parent);
+    ex.push({ g: 'Counts', title: `${p.label} with the most ${c.label} rows`, sql: `SELECT p.${title(p)}, COUNT(c._id) AS ${qn(c.label + ' rows')}\nFROM ${p.name} p\nLEFT JOIN ${c.name} c ON c._parent = p._id\nGROUP BY p._id\nORDER BY 2 DESC\nLIMIT 100` });
+  }
+  return ex;
+}
+function fillExamples() {
+  S.examples = buildExamples();
+  let h = '', g = '';
+  S.examples.forEach((x, i) => { if (x.g !== g) { g = x.g; h += `<div class="mg">${esc(g)}</div>`; } h += `<button data-ex="${i}"><b>${esc(x.title)}</b></button>`; });
+  $('qexMenu').innerHTML = h;
+  $('qexMenu').onclick = (e) => { const b = e.target.closest('[data-ex]'); if (!b) return; const x = S.examples[+b.dataset.ex]; $('qexMenu').hidden = true; setSql(x.sql, x.title); runQuery(); };
+}
+function setSql(sql, name) { $('qsql').value = sql; S.qname = name || null; $('qsql').dispatchEvent(new Event('input')); }
+async function fillSaved() {
+  let list = [];
+  try { list = (await api('/api/queries')).queries; } catch (e) { toast(e.message, true); }
+  S.saved = list;
+  $('qsavedMenu').innerHTML = list.length ? list.map((x, i) => `<div class="qx"><button data-sv="${i}" title="${esc(x.sql)}"><b>${esc(x.name)}</b><span>${esc(trunc(x.sql.replace(/\s+/g, ' '), 70))}</span></button><button class="del" data-del="${i}" title="Delete this saved query">✕</button></div>`).join('')
+    : '<div class="placeholder" style="padding:16px">No saved queries yet. Write one and press Save.</div>';
+  $('qsavedMenu').onclick = async (e) => {
+    const d = e.target.closest('[data-del]');
+    if (d) { e.stopPropagation(); const x = S.saved[+d.dataset.del]; try { await post('/api/queries', { op: 'delete', name: x.name }); await fillSaved(); toast('Deleted ' + x.name); } catch (er) { toast(er.message, true); } return; }
+    const b = e.target.closest('[data-sv]'); if (!b) return;
+    const x = S.saved[+b.dataset.sv]; $('qsavedMenu').hidden = true; setSql(x.sql, x.name); runQuery();
+  };
+}
+async function saveQuery() {
+  const sql = $('qsql').value; if (!sql.trim()) { toast('Write a query first', true); return; }
+  const name = window.prompt('Name this query', S.qname || '');
+  if (!name || !name.trim()) return;
+  try { await post('/api/queries', { op: 'save', name: name.trim(), sql }); S.qname = name.trim(); toast('Saved "' + name.trim() + '"'); } catch (e) { toast(e.message, true); }
+}
+
 // downloads wait on the server (a big workbook can take a minute), so show a card meanwhile
-async function download(url, label) {
+async function download(url, label, body) {
   $('progress').hidden = false;
   $('pLabel').textContent = label || 'Preparing the Excel file';
   $('pSub').textContent = 'Big folders can take a minute or two.';
   $('pBar').parentElement.classList.add('indet'); $('pBar').style.width = '';
   try {
-    const r = await fetch(url);
+    const r = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || r.statusText); }
     const cd = r.headers.get('Content-Disposition') || '';
     const m = /filename\*=UTF-8''([^;]+)/.exec(cd) || /filename="([^"]+)"/.exec(cd);
@@ -934,7 +1153,7 @@ window.addEventListener('keydown', (e) => {
 
 applyLayout();
 refresh().catch((e) => toast(e.message, true));
-window.XE = { S, openList, openRecord, loadFolder };
+window.XE = { S, openList, openRecord, loadFolder, openQuery, runQuery };
 })();
 </script>
 </body>

@@ -388,6 +388,113 @@ async function exportAllXml(res) {
   res.end('</Folder>\n');
 }
 
+// ---------------- SQL queries ----------------
+// Only one SELECT (or WITH ... SELECT) at a time. It runs on a read-only connection in its
+// own thread, which is stopped after QUERY_SECONDS, so a query can neither change the data
+// nor hang the app.
+const QUERY_SECONDS = 120;
+function checkSql(sqlIn) {
+  const sql = String(sqlIn || '').trim().replace(/;\s*$/, '');
+  // look at the query without comments and string contents
+  let bare = '', q = '';
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    if (q) { if (ch === q) q = ''; continue; }
+    if (ch === "'" || ch === '"' || ch === '`') { q = ch; bare += ' '; continue; }
+    if (ch === '[') { const e = sql.indexOf(']', i); i = e < 0 ? sql.length : e; bare += ' '; continue; }
+    if (ch === '-' && sql[i + 1] === '-') { const e = sql.indexOf('\n', i); i = e < 0 ? sql.length : e; bare += ' '; continue; }
+    if (ch === '/' && sql[i + 1] === '*') { const e = sql.indexOf('*/', i + 2); i = e < 0 ? sql.length : e + 1; bare += ' '; continue; }
+    bare += ch;
+  }
+  bare = bare.trim();
+  if (!bare) throw httpError(400, 'Type a query first');
+  if (bare.includes(';')) throw httpError(400, 'Run one query at a time (remove the ";" in the middle).');
+  if (!/^\(*\s*(select|with|values)\b/i.test(bare)) throw httpError(400, 'Only SELECT queries can run here. The tables are read-only.');
+  if (/\b(attach|detach)\b/i.test(bare) || /\bpragma\s+\w+\s*=/i.test(bare)) throw httpError(400, 'That command is not allowed here.');
+  return sql;
+}
+function runQuery(sql, mode, limit, name) {
+  return new Promise((resolve, reject) => {
+    const w = new Worker(new URL('./query-worker.mjs', import.meta.url), { workerData: { dbPath: S.dbPath, sql, limit, mode, name } });
+    let done = false;
+    const timer = setTimeout(() => { if (!done) { done = true; w.terminate(); reject(httpError(408, `The query ran for over ${QUERY_SECONDS / 60} minutes and was stopped. Add a WHERE or a LIMIT.`)); } }, QUERY_SECONDS * 1000);
+    w.on('message', (m) => { if (done) return; done = true; clearTimeout(timer); m.type === 'error' ? reject(httpError(400, m.message)) : resolve(m); w.terminate(); });
+    w.on('error', (e) => { if (!done) { done = true; clearTimeout(timer); reject(httpError(500, e.message)); } });
+    w.on('exit', () => { if (!done) { done = true; clearTimeout(timer); reject(httpError(500, 'The query stopped unexpectedly')); } });
+  });
+}
+// For each result column: a readable heading, whether to hide it (internal columns from
+// SELECT *), and whether its values open a record: a record id, a unique key such as
+// InvoiceNo, or a lookup such as InvoiceRef that points at another table's record.
+function describeColumns(meta) {
+  return meta.map((m) => {
+    const t = m.table && S.cat.byName.get(m.table);
+    const c = t && m.column ? m.column : null;
+    const aliased = !c || m.name !== c;
+    const out = { name: m.name, label: m.name, hidden: false, link: null };
+    if (!t || !c) return out;
+    if (!aliased) {
+      if (c.startsWith('_') && c !== '_id') out.hidden = true;
+      if (c.endsWith('__n')) out.hidden = true;
+      const col = t.colSet.get(c);
+      if (col) out.label = col.key;
+      if (c === '_id') { out.label = t.label + ' id'; out.hidden = true; }
+    }
+    const col = t.colSet.get(c);
+    if (c === '_id') out.link = { table: t.name, by: 'id' };
+    else if (col && (c === t.title_col || (col.filled > 0 && col.distinct_n === col.filled && col.filled >= 0.9 * t.rows))) out.link = { table: t.name, by: 'col', col: c };
+    else {
+      const l = activeLinks().find((k) => k.from_tbl === t.name && k.from_col === c);
+      if (l) out.link = { table: l.to_tbl, by: 'link', link: l.id };
+    }
+    if (out.link) out.link.label = tbl(out.link.table).label;
+    return out;
+  });
+}
+async function queryRows(b) {
+  const m = await runQuery(checkSql(b.sql), 'rows', 5000);
+  return { cols: describeColumns(m.meta), rows: m.rows, truncated: m.truncated, ms: m.ms };
+}
+// the record a query result cell stands for
+function findRecord(p) {
+  const t = tbl(p.t);
+  if (p.by === 'id') return { table: t.name, id: Number(p.val) };
+  let r = null;
+  if (p.by === 'col') { column(t, p.col); r = S.db.prepare(`SELECT _id FROM ${qi(t.name)} WHERE ${qi(p.col)} = ? LIMIT 1`).get(String(p.val)); }
+  else if (p.by === 'link') {
+    const l = S.cat.links.find((x) => x.id === Number(p.link));
+    if (!l) throw httpError(404, 'No such link');
+    const w = linkWhere(l, 'to', String(p.val));
+    r = S.db.prepare(`SELECT _id FROM ${qi(l.to_tbl)}${w.sql} LIMIT 1`).get(...w.args);
+  }
+  if (!r) throw httpError(404, 'No ' + t.label + ' record with ' + p.val);
+  return { table: t.name, id: r._id };
+}
+async function queryExport(res, b) {
+  const name = String(b.name || 'Query').slice(0, 60);
+  const m = await runQuery(checkSql(b.sql), 'xlsx', 3000000, name);
+  const fileName = name + (m.truncated ? ' (first 3 million rows)' : '') + '.xlsx';
+  res.writeHead(200, {
+    'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Cache-Control': 'no-store',
+    'Content-Disposition': `attachment; filename="${fileName.replace(/[^\w.-]+/g, '_')}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+  });
+  for (const part of m.parts) res.write(part);
+  res.end();
+}
+// saved queries, one file per folder next to its tables (explorer/data, never in git)
+const queriesFile = () => S.dbPath.replace(/\.db$/, '.queries.json');
+function savedQueries() { try { return JSON.parse(fs.readFileSync(queriesFile(), 'utf8')); } catch { return []; } }
+function changeQueries(b) {
+  let list = savedQueries();
+  const name = String(b.name || '').trim().slice(0, 80);
+  if (!name) throw httpError(400, 'Give the query a name');
+  if (b.op === 'save') { checkSql(b.sql); list = list.filter((x) => x.name !== name); list.unshift({ name, sql: String(b.sql), saved: new Date().toISOString() }); }
+  else if (b.op === 'delete') list = list.filter((x) => x.name !== name);
+  else throw httpError(400, 'Unknown change');
+  fs.writeFileSync(queriesFile(), JSON.stringify(list, null, 2));
+  return { queries: list };
+}
+
 // ---------------- links ----------------
 function changeLink(b) {
   const db = S.db;
@@ -504,6 +611,11 @@ const server = http.createServer(async (req, res) => {
       case 'GET /api/export-all-xlsx': return await exportAllXlsx(res);
       case 'GET /api/export-all-xml': return await exportAllXml(res);
       case 'POST /api/links': return json(res, 200, changeLink(await readBody(req)));
+      case 'POST /api/query': return json(res, 200, await queryRows(await readBody(req)));
+      case 'POST /api/query-export': return await queryExport(res, await readBody(req));
+      case 'GET /api/queries': return json(res, 200, { queries: savedQueries() });
+      case 'GET /api/find': return json(res, 200, findRecord(p));
+      case 'POST /api/queries': return json(res, 200, changeQueries(await readBody(req)));
     }
     send(res, 404, 'Not found');
   } catch (e) {

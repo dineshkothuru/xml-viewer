@@ -181,6 +181,40 @@ try {
   const full = await get('/api/xml?t=invoices__Invoice&id=1&full=1');
   assert.ok(full.xml.includes('</Invoice>') && !full.truncated);
   ok('full record XML for copy and download');
+
+  // SQL queries: read-only, and results open records
+  let q = await post('/api/query', { sql: `SELECT * FROM invoices__Invoice WHERE CAST("Amount" AS REAL) > 99000` });
+  const noCol = q.cols.findIndex((c) => c.label === '@InvoiceNo');
+  assert.ok(noCol >= 0 && q.cols[noCol].link && q.cols[noCol].link.table === 'invoices__Invoice', 'InvoiceNo opens its invoice');
+  assert.ok(q.cols.find((c) => c.name === '_parent').hidden && q.cols.find((c) => c.name === '_text').hidden, 'internal columns hidden');
+  assert.ok(q.rows.length > 5 && q.rows.length < 100);
+  const found = await get(`/api/find?t=invoices__Invoice&by=col&col=InvoiceNo&val=${encodeURIComponent(q.rows[0][noCol])}`);
+  const rec = await get(`/api/record?t=invoices__Invoice&id=${found.id}`);
+  assert.equal(rec.label, q.rows[0][noCol]);
+  q = await post('/api/query', { sql: `-- payments by method\nSELECT p."Method", COUNT(*) AS payments FROM payments__Payment p GROUP BY 1 ORDER BY 2 DESC;` });
+  assert.deepEqual(q.cols.map((c) => c.label), ['Method', 'payments']);
+  assert.equal(q.rows.reduce((a, r) => a + r[1], 0), st.tables.find((t) => t.name === 'payments__Payment').rows);
+  q = await post('/api/query', { sql: `SELECT p."InvoiceRef", p."PaidOn", i."Amount" FROM payments__Payment p JOIN invoices__Invoice i ON i."InvoiceNo" = p."InvoiceRef" LIMIT 5` });
+  assert.equal(q.cols[0].link.table, 'invoices__Invoice', 'a lookup column opens the record it points at');
+  assert.equal(q.cols[0].link.by, 'link');
+  const viaLink = await get(`/api/find?t=invoices__Invoice&by=link&link=${q.cols[0].link.link}&val=${encodeURIComponent(q.rows[0][0])}`);
+  assert.ok(viaLink.id > 0);
+  for (const bad of ['DELETE FROM invoices__Invoice', 'SELECT 1; DELETE FROM invoices__Invoice', "ATTACH 'x.db' AS x", 'UPDATE invoices__Invoice SET "Amount" = 0', 'PRAGMA writable_schema = 1'])
+    await assert.rejects(post('/api/query', { sql: bad }), /SELECT|one query|not allowed/, bad);
+  await assert.rejects(post('/api/query', { sql: 'SELECT * FROM nope' }), /no such table/);
+  q = await post('/api/query', { sql: "SELECT ';' AS semi, 'a--b' AS dash" });
+  assert.deepEqual(q.rows[0], [';', 'a--b']);
+  ok('SQL queries: read-only, readable headings, results open records');
+
+  res = await fetch(base + '/api/query-export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: 'SELECT * FROM invoices__Line', name: 'All lines' }) });
+  assert.equal(res.status, 200);
+  files = unzip(Buffer.from(await res.arrayBuffer()));
+  assert.equal(rowsIn(files['xl/worksheets/sheet1.xml']), st.tables.find((t) => t.name === 'invoices__Line').rows);
+  let saved = await post('/api/queries', { op: 'save', name: 'Big invoices', sql: 'SELECT * FROM invoices__Invoice WHERE CAST("Amount" AS REAL) > 90000' });
+  assert.equal(saved.queries[0].name, 'Big invoices');
+  saved = await post('/api/queries', { op: 'delete', name: 'Big invoices' });
+  assert.equal(saved.queries.length, 0);
+  ok('query results to Excel, saved queries');
 } finally {
   srv.kill();
   await wait(300);
