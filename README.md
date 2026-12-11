@@ -53,7 +53,12 @@ Using it:
 - inside a record, a related list with exactly one entry (one Discount, the one Contract
   it points at) shows as a box with its fields; two or more show as a table;
 - the search box at the top searches every table in every file (Ctrl+K);
-- **Query** (top of the left side) runs SQL over every table of every file. Tables are
+- **Query** (top of the left side) has a builder, so you never need to know table names:
+  pick a table from the list (shown by its own name, such as "Invoice · 30,000 rows"),
+  tick its fields, add related tables (the record it sits in, what is inside it, what it
+  looks up, what points at it), add conditions (is, contains, greater than, is empty…)
+  and a sort. The SQL is written into the editor below as you pick, and can be changed
+  by hand. It runs SQL over every table of every file. Tables are
   named `file__Element` (`invoices__Invoice`); every table has `_id` and `_parent` (the
   `_id` of the record it sits in). **Examples** has ready queries built from your own
   tables and links (records with their children, records across files, records with no

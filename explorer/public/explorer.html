@@ -77,7 +77,10 @@ main.max-detail .dbody{max-width:1100px;margin:0 auto}
 .lfacts{font-size:12px;color:var(--muted)}
 .qitem{margin-bottom:12px;border:1px solid var(--line);font-weight:600}
 .qitem svg{width:15px;height:15px;color:var(--accent);flex-shrink:0}
-.qsql{width:100%;min-height:120px;height:150px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px/1.55 var(--mono);background:var(--bg);color:var(--fg);outline:none;tab-size:2}
+.list.qmode .lhead{max-height:60%;overflow:auto;flex-shrink:0}
+.list.qmode .lhead>*{flex-shrink:0}
+.list.qmode .qb{max-height:none;overflow:visible}
+.qsql{width:100%;min-height:80px;height:110px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px/1.55 var(--mono);background:var(--bg);color:var(--fg);outline:none;tab-size:2}
 .qsql:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .qhelp{display:flex;align-items:center;gap:8px;min-width:0}
 .qhelp select{height:28px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 6px;font-size:12px;max-width:240px;flex-shrink:0}
@@ -87,6 +90,23 @@ main.max-detail .dbody{max-width:1100px;margin:0 auto}
 .qcols button.tbl{color:var(--fg);font-weight:600;background:var(--hover)}
 .mwrap{position:relative}
 .qmenu{right:0;top:34px;width:380px;max-height:62vh;overflow:auto}
+.qb{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto}
+.qbrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.qbrow.top{align-items:flex-start}
+.qbl{width:58px;flex-shrink:0;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.qbrow.top .qbl{padding-top:4px}
+.qb select,.qb input{height:28px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px;font-size:12.5px;min-width:0;max-width:100%}
+.qb input{width:160px}
+.qb select:focus,.qb input:focus{outline:none;border-color:var(--accent)}
+.qbsql{font:11.5px var(--mono);color:var(--muted)}
+.qbchips{display:flex;flex-wrap:wrap;gap:5px;flex:1;min-width:0;max-height:96px;overflow:auto}
+.qbchips button{height:24px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font-size:12px;color:var(--muted)}
+.qbchips button.on{background:var(--accent-soft);border-color:var(--accent-soft);color:var(--accent);font-weight:600}
+.qbjoin{border-top:1px dashed var(--line);padding-top:8px;display:flex;flex-direction:column;gap:6px}
+.qbjoin .jt{font-weight:650}
+.qbx{border:0;background:none;color:var(--muted);font-size:15px;width:22px;height:22px;border-radius:6px;line-height:1}
+.qbx:hover{background:var(--hover);color:var(--bad)}
+.qbtoggle{font-size:12px}
 .qmenu .mg{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;padding:8px 10px 2px}
 .qmenu .qx{display:flex;align-items:center;gap:6px}
 .qmenu .qx button:first-child{flex:1}
@@ -506,6 +526,7 @@ $('gscroll').addEventListener('scroll', () => { $('ghead').scrollLeft = $('gscro
 function openList(tname, opts = {}) {
   const t = S.tables.get(tname); if (!t) return;
   S.qmode = false;
+  document.querySelector('.list').classList.remove('qmode');
   S.list = { t: tname, q: opts.q || '', sort: null, dir: 'asc', filter: opts.filter || null, total: 0, pages: new Map(), pending: new Set(), selId: opts.selId || null, gen: (S.list ? S.list.gen : 0) + 1 };
   renderSide();
   renderListHead();
@@ -623,6 +644,7 @@ try { S.qsql = localStorage.getItem('xe-sql') || ''; } catch { S.qsql = ''; }
 const qn = (c) => '"' + String(c).replace(/"/g, '""') + '"';
 function openQuery() {
   S.qmode = true;
+  document.querySelector('.list').classList.add('qmode');
   renderSide();
   renderQueryHead();
   showQueryResult();
@@ -635,20 +657,17 @@ function renderQueryHead() {
       <div class="mwrap"><button class="btn sm" id="qexBtn">Examples ▾</button><div class="menu qmenu" id="qexMenu" hidden></div></div>
       <div class="mwrap"><button class="btn sm" id="qsavedBtn">Saved ▾</button><div class="menu qmenu" id="qsavedMenu" hidden></div></div>
       <button class="icon-btn sm" id="maxList" title="Full screen (Esc to go back)">${maxIcon('list')}</button></div>
+    <div class="qbrow"><a class="qbtoggle" id="qbToggle">${S.qbOpen === false ? '▸ Show the builder' : '▾ Build a query by picking tables and fields'}</a></div>
+    <div class="qb" id="qb"${S.qbOpen === false ? ' hidden' : ''}></div>
     <textarea id="qsql" class="qsql" spellcheck="false" placeholder="SELECT * FROM ${esc(tables.find((t) => !t.is_root)?.name || 'table')} WHERE …">${esc(S.qsql)}</textarea>
-    <div class="qhelp"><select id="qtbl" title="Pick a table to see its columns">${tables.map((t) => `<option value="${esc(t.name)}">${esc(t.is_root ? t.label + ' (file)' : t.label)}</option>`).join('')}</select><div class="qcols" id="qcols"></div></div>
     <div class="lrow2"><button class="btn primary sm" id="qrun">Run <span class="kbd">Ctrl+Enter</span></button><button class="btn sm" id="qsave">Save</button>
       <span class="muted" style="font-size:12px">Read-only. Click a value or a row to open that record.</span><div class="grow"></div>
       <button class="btn sm" id="qexport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Export to Excel</button></div>`;
-  const fillCols = () => {
-    const t = S.tables.get($('qtbl').value);
-    $('qcols').innerHTML = `<button class="tbl" data-ins="${esc(t.name)}" title="Insert the table name">${esc(t.name)}</button>` +
-      t.cols.map((c) => `<button data-ins="${esc(qn(c.col))}" title="${esc(c.key)} · ${fmt(c.filled)} filled">${esc(c.col)}</button>`).join('');
-  };
   const cur = S.list ? S.list.t : (tables.find((t) => !t.is_root) || tables[0]).name;
-  if (S.tables.has(cur)) $('qtbl').value = cur;
-  $('qtbl').onchange = fillCols; fillCols();
-  $('qcols').onclick = (e) => { const b = e.target.closest('[data-ins]'); if (b) insertSql(b.dataset.ins); };
+  if (!S.qb || !S.tables.has(S.qb.base)) S.qb = newBuilder(S.tables.has(cur) ? cur : tables[0].name);
+  renderBuilder();
+  if (!$('qsql').value.trim()) applyBuilder(true);
+  $('qbToggle').onclick = () => { S.qbOpen = $('qb').hidden; $('qb').hidden = !S.qbOpen; $('qbToggle').textContent = S.qbOpen ? '▾ Build a query by picking tables and fields' : '▸ Show the builder'; };
   $('qrun').onclick = runQuery;
   $('qsave').onclick = saveQuery;
   $('qexport').onclick = () => {
@@ -667,6 +686,158 @@ function renderQueryHead() {
   updateQueryStatus();
 }
 document.addEventListener('click', (e) => { if (!e.target.closest('.mwrap')) document.querySelectorAll('.qmenu').forEach((m) => { m.hidden = true; }); });
+// ---------------- query builder ----------------
+// Pick a table, its fields, related tables, conditions and a sort; the SQL is written into
+// the editor below, where it can still be changed by hand.
+const OPS = [['=', 'is'], ['!=', 'is not'], ['like', 'contains'], ['starts', 'starts with'], ['>', 'greater than'], ['<', 'less than'], ['>=', 'at least'], ['<=', 'at most'], ['in', 'is one of'], ['empty', 'is empty'], ['filled', 'is not empty']];
+const ALIAS = 'bcdefghijklmnopqrstuvwxyz';
+function newBuilder(base) { return { base, fields: null, joins: [], conds: [], sort: '', dir: 'asc', limit: 1000 }; }
+function tLabel(t) { return t.is_root ? t.label + ' (file details)' : t.label; }
+// what can be joined to the base table, in words
+function relatedTo(base) {
+  const t = S.tables.get(base), out = [];
+  const p = t.parent && S.tables.get(t.parent);
+  if (p && !p.is_root) out.push({ kind: 'parent', table: p.name, text: `${p.label}, the record it sits in` });
+  for (const c of t.children) out.push({ kind: 'child', table: c, text: `${S.tables.get(c).label}, inside it (a row for each)` });
+  for (const l of (S.st.links || []).filter((x) => x.status === 'active')) {
+    const via = keyName(S.tables.get(l.from_tbl).cols.find((c) => c.col === l.from_col)?.key || l.from_col);
+    if (l.from_tbl === base) out.push({ kind: 'out', table: l.to_tbl, link: l.id, text: `${S.tables.get(l.to_tbl).label} it looks up, by ${via}` });
+    if (l.to_tbl === base) out.push({ kind: 'in', table: l.from_tbl, link: l.id, text: `${S.tables.get(l.from_tbl).label} pointing at it, by ${via} (a row for each)` });
+  }
+  return out;
+}
+function defaultFields(t) {
+  const f = new Set();
+  if (t.title_col) f.add(t.title_col);
+  for (const c of t.cols) { if (f.size >= 4) break; if (c.filled > 0 && !/rowid$/i.test(c.col)) f.add(c.col); }
+  return f;
+}
+function fieldOptions() {
+  const B = S.qb, opts = [];
+  const add = (al, t) => t.cols.forEach((c) => opts.push({ v: al + '|' + c.col, text: (al === 'a' ? '' : t.label + ': ') + keyName(c.key) }));
+  add('a', S.tables.get(B.base));
+  B.joins.forEach((j, i) => add(ALIAS[i], S.tables.get(j.table)));
+  return opts;
+}
+function chipsHtml(al, t, set) {
+  return `<button data-chip="${al}|*" class="${set ? '' : 'on'}">All fields</button>` +
+    t.cols.map((c) => `<button data-chip="${al}|${esc(c.col)}" class="${set && set.has(c.col) ? 'on' : ''}" title="${esc(c.key)} · SQL name ${esc(c.col)} · ${fmt(c.filled)} filled">${esc(keyName(c.key))}</button>`).join('');
+}
+function renderBuilder() {
+  const B = S.qb, base = S.tables.get(B.base);
+  const byFile = new Map();
+  for (const t of S.st.tables.filter((x) => x.cols.length)) { const f = S.st.files.find((x) => x.id === t.file_id).name; if (!byFile.has(f)) byFile.set(f, []); byFile.get(f).push(t); }
+  const fo = fieldOptions();
+  const fieldSel = (attr, cur, blank) => `<select ${attr}>${blank ? `<option value="">${blank}</option>` : ''}${fo.map((o) => `<option value="${esc(o.v)}"${o.v === cur ? ' selected' : ''}>${esc(o.text)}</option>`).join('')}</select>`;
+  const rel = relatedTo(B.base).filter((r) => !B.joins.some((j) => j.kind === r.kind && j.table === r.table && j.link === r.link));
+  let h = `<div class="qbrow"><span class="qbl">From</span><select id="qbBase">${[...byFile].map(([f, ts]) => `<optgroup label="${esc(f)}">${ts.map((t) => `<option value="${esc(t.name)}"${t.name === B.base ? ' selected' : ''}>${esc(tLabel(t))} · ${fmt(t.rows)} rows</option>`).join('')}</optgroup>`).join('')}</select>
+      <span class="qbsql" title="Its name in SQL">${esc(base.name)}</span></div>
+    <div class="qbrow top"><span class="qbl">Fields</span><div class="qbchips">${chipsHtml('a', base, B.fields)}</div></div>`;
+  B.joins.forEach((j, i) => {
+    const jt = S.tables.get(j.table), r = relatedTo(B.base).find((x) => x.kind === j.kind && x.table === j.table && x.link === j.link);
+    h += `<div class="qbjoin"><div class="qbrow"><span class="qbl">With</span><span class="jt">${esc(jt.label)}</span><span class="muted" style="font-size:12px">${esc(r ? r.text.replace(/^[^,]*,\s*/, '') : '')}</span><span class="qbsql">${esc(jt.name)} ${ALIAS[i]}</span><div class="grow"></div><button class="qbx" data-rmj="${i}" title="Remove">×</button></div>
+      <div class="qbrow top"><span class="qbl"></span><div class="qbchips">${chipsHtml(ALIAS[i], jt, j.fields)}</div></div></div>`;
+  });
+  if (rel.length) h += `<div class="qbrow"><span class="qbl">Add</span><select id="qbAdd"><option value="">a related table…</option>${rel.map((r, i) => `<option value="${i}">${esc(r.text)}</option>`).join('')}</select></div>`;
+  B.conds.forEach((c, i) => {
+    h += `<div class="qbrow"><span class="qbl">${i ? 'And' : 'Where'}</span>${fieldSel(`data-cf="${i}"`, c.f)}<select data-co="${i}">${OPS.map(([v, t]) => `<option value="${v}"${v === c.op ? ' selected' : ''}>${t}</option>`).join('')}</select>
+      ${c.op === 'empty' || c.op === 'filled' ? '' : `<input data-cv="${i}" value="${esc(c.v)}" placeholder="${c.op === 'in' ? 'a, b, c' : 'value'}">`}<button class="qbx" data-rmc="${i}" title="Remove">×</button></div>`;
+  });
+  h += `<div class="qbrow"><span class="qbl">${B.conds.length ? '' : 'Where'}</span><a id="qbAddCond">+ Add a condition</a></div>
+    <div class="qbrow"><span class="qbl">Sort</span>${fieldSel('id="qbSort"', B.sort, 'not sorted')}<select id="qbDir"><option value="asc">smallest first</option><option value="desc"${B.dir === 'desc' ? ' selected' : ''}>largest first</option></select>
+      <span class="qbl" style="width:auto;margin-left:6px">Rows</span><select id="qbLimit">${[100, 1000, 5000, 0].map((n) => `<option value="${n}"${n === B.limit ? ' selected' : ''}>${n ? fmt(n) : 'all'}</option>`).join('')}</select></div>`;
+  $('qb').innerHTML = h;
+}
+function applyBuilder(quiet) {
+  const sql = buildSql(), ta = $('qsql');
+  if (!quiet && ta.value.trim() && ta.value !== S.qbSql && !window.confirm('Replace the query in the editor with the one from the builder?')) return;
+  S.qbSql = sql; S.qname = null;
+  ta.value = sql; ta.dispatchEvent(new Event('input')); S.qbSql = sql;
+}
+function buildSql() {
+  const B = S.qb, base = S.tables.get(B.base), sel = [], joins = [], where = [];
+  const lit = (v) => "'" + String(v).replace(/'/g, "''") + "'";
+  const isNum = (v) => /^-?\d+(\.\d+)?$/.test(String(v).trim());
+  const tableOf = (al) => (al === 'a' ? base : S.tables.get(B.joins[ALIAS.indexOf(al)].table));
+  if (!B.fields) sel.push('a.*');
+  else { sel.push('a._id'); for (const c of base.cols) if (B.fields.has(c.col)) sel.push('a.' + qn(c.col)); }
+  B.joins.forEach((j, i) => {
+    const al = ALIAS[i], jt = S.tables.get(j.table);
+    let on;
+    if (j.kind === 'parent') on = `${al}._id = a._parent`;
+    else if (j.kind === 'child') on = `${al}._parent = a._id`;
+    else {
+      const l = S.st.links.find((x) => x.id === j.link);
+      const [mine, theirs] = j.kind === 'out' ? [l.from_col, l.to_col] : [l.to_col, l.from_col];
+      on = l.normalized ? `${al}.${qn(theirs + '__n')} = a.${qn(mine + '__n')}` : `${al}.${qn(theirs)} = a.${qn(mine)}`;
+    }
+    joins.push(`LEFT JOIN ${jt.name} ${al} ON ${on}`);
+    for (const c of jt.cols) if (!j.fields || j.fields.has(c.col)) sel.push(`${al}.${qn(c.col)} AS ${qn(jt.label + ' ' + keyName(c.key))}`);
+  });
+  for (const c of B.conds) {
+    if (!c.f) continue;
+    const [al, col] = c.f.split('|'), cc = tableOf(al).cols.find((x) => x.col === col), x = `${al}.${qn(col)}`, v = String(c.v ?? '').trim();
+    const num = cc && cc.numeric && isNum(v);
+    if (c.op === 'empty') where.push(`(${x} IS NULL OR ${x} = '')`);
+    else if (c.op === 'filled') where.push(`(${x} IS NOT NULL AND ${x} <> '')`);
+    else if (!v) continue;
+    else if (c.op === 'like') where.push(`${x} LIKE ${lit('%' + v + '%')}`);
+    else if (c.op === 'starts') where.push(`${x} LIKE ${lit(v + '%')}`);
+    else if (c.op === 'in') where.push(`${x} IN (${v.split(',').map((y) => lit(y.trim())).filter((y) => y !== "''").join(', ')})`);
+    else if (c.op === '=' || c.op === '!=') where.push(num ? `CAST(${x} AS REAL) ${c.op === '=' ? '=' : '<>'} ${Number(v)}` : `${x} ${c.op === '=' ? '=' : '<>'} ${lit(v)}`);
+    else where.push(num ? `CAST(${x} AS REAL) ${c.op} ${Number(v)}` : `${x} ${c.op} ${lit(v)}`);
+  }
+  let order = '';
+  if (B.sort) {
+    const [al, col] = B.sort.split('|'), cc = tableOf(al).cols.find((x) => x.col === col);
+    order = `\nORDER BY ${cc && cc.numeric ? `CAST(${al}.${qn(col)} AS REAL)` : `${al}.${qn(col)}`} ${B.dir === 'desc' ? 'DESC' : 'ASC'}`;
+  }
+  return `SELECT ${sel.join(',\n       ')}\nFROM ${base.name} a` + joins.map((j) => '\n' + j).join('') +
+    (where.length ? '\nWHERE ' + where.join('\n  AND ') : '') + order + (B.limit ? `\nLIMIT ${B.limit}` : '');
+}
+// builder events: structure changes redraw it, values only rewrite the SQL
+function builderEvent(e) {
+  const B = S.qb, t = e.target;
+  if (e.type === 'click') {
+    const chip = t.closest('[data-chip]');
+    if (chip) {
+      const [al, col] = chip.dataset.chip.split('|');
+      const j = al === 'a' ? null : B.joins[ALIAS.indexOf(al)];
+      let set = al === 'a' ? B.fields : j.fields;
+      if (col === '*') set = null;
+      else { set = new Set(set || []); set.has(col) ? set.delete(col) : set.add(col); if (!set.size) set = null; }
+      if (al === 'a') B.fields = set; else j.fields = set;
+    } else if (t.closest('[data-rmj]')) {
+      const i = +t.closest('[data-rmj]').dataset.rmj, gone = ALIAS[i];
+      B.joins.splice(i, 1);
+      B.conds = B.conds.filter((c) => !c.f.startsWith(gone + '|')); if (B.sort.startsWith(gone + '|')) B.sort = '';
+      // later aliases shift down by one letter
+      const shift = (f) => { const [al, col] = f.split('|'); const k = ALIAS.indexOf(al); return k > i ? ALIAS[k - 1] + '|' + col : f; };
+      B.conds.forEach((c) => { c.f = shift(c.f); }); if (B.sort) B.sort = shift(B.sort);
+    } else if (t.closest('[data-rmc]')) B.conds.splice(+t.closest('[data-rmc]').dataset.rmc, 1);
+    else if (t.id === 'qbAddCond') B.conds.push({ f: fieldOptions()[0].v, op: 'like', v: '' });
+    else return;
+    renderBuilder(); applyBuilder(); return;
+  }
+  if (t.id === 'qbBase') { S.qb = newBuilder(t.value); renderBuilder(); applyBuilder(); return; }
+  if (t.id === 'qbAdd' && t.value !== '') {
+    const r = relatedTo(B.base).filter((x) => !B.joins.some((j) => j.kind === x.kind && j.table === x.table && j.link === x.link))[+t.value];
+    B.joins.push({ kind: r.kind, table: r.table, link: r.link, fields: defaultFields(S.tables.get(r.table)) });
+    renderBuilder(); applyBuilder(); return;
+  }
+  if (t.dataset.cf !== undefined) B.conds[+t.dataset.cf].f = t.value;
+  else if (t.dataset.co !== undefined) { B.conds[+t.dataset.co].op = t.value; renderBuilder(); }
+  else if (t.dataset.cv !== undefined) B.conds[+t.dataset.cv].v = t.value;
+  else if (t.id === 'qbSort') B.sort = t.value;
+  else if (t.id === 'qbDir') B.dir = t.value;
+  else if (t.id === 'qbLimit') B.limit = +t.value;
+  else return;
+  applyBuilder();
+}
+$('lhead').addEventListener('click', (e) => { if (S.qmode && e.target.closest('#qb')) builderEvent(e); });
+$('lhead').addEventListener('change', (e) => { if (S.qmode && e.target.closest('#qb')) builderEvent(e); });
+$('lhead').addEventListener('input', (e) => { if (S.qmode && e.target.closest('#qb') && e.target.dataset.cv !== undefined) builderEvent(e); });
+$('lhead').addEventListener('keydown', (e) => { if (S.qmode && e.key === 'Enter' && e.target.closest('#qb') && e.target.tagName === 'INPUT') { e.preventDefault(); runQuery(); } });
 function insertSql(text) {
   const ta = $('qsql'), a = ta.selectionStart, b = ta.selectionEnd;
   ta.value = ta.value.slice(0, a) + text + ta.value.slice(b);
