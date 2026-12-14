@@ -45,7 +45,7 @@ a:hover{text-decoration:underline}
 .folder-pill:hover{border-color:var(--accent)}
 .folder-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:12px var(--mono)}
 .folder-pill svg{width:15px;height:15px;flex-shrink:0;color:var(--muted)}
-.gsearch{flex:1 1 360px;max-width:620px;position:relative}
+.gsearch{flex:1 1 200px;max-width:620px;position:relative}
 .box{display:flex;align-items:center;gap:7px;height:34px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg)}
 .box:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .box svg{width:15px;height:15px;color:var(--muted);flex-shrink:0}
@@ -77,9 +77,19 @@ main.max-detail .dbody{max-width:1100px;margin:0 auto}
 .lfacts{font-size:12px;color:var(--muted)}
 .qitem{margin-bottom:12px;border:1px solid var(--line);font-weight:600}
 .qitem svg{width:15px;height:15px;color:var(--accent);flex-shrink:0}
-.list.qmode .lhead{max-height:60%;overflow:auto;flex-shrink:0}
+/* query: one scroll for the whole pane. The query box and builder show in full,
+   the results follow, their header sticks to the top and a scrollbar for wide
+   results sticks to the bottom. */
+.list.qmode{overflow-y:auto;overflow-x:hidden}
+.list.qmode>*{flex-shrink:0}
 .list.qmode .lhead>*{flex-shrink:0}
 .list.qmode .qb{max-height:none;overflow:visible}
+.list.qmode .ghead{position:sticky;top:0;z-index:3;background:var(--bg)}
+.list.qmode .vscroll{flex:none;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.list.qmode .vscroll::-webkit-scrollbar{display:none}
+.hbar{display:none}
+.list.qmode .hbar{display:block;position:sticky;bottom:0;z-index:3;overflow-x:auto;overflow-y:hidden;background:var(--bg);border-top:1px solid var(--line)}
+.hbar div{height:1px}
 .qsql{width:100%;min-height:80px;height:110px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px/1.55 var(--mono);background:var(--bg);color:var(--fg);outline:none;tab-size:2}
 .qsql:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .qhelp{display:flex;align-items:center;gap:8px;min-width:0}
@@ -273,13 +283,39 @@ pre.xml{margin:0;padding:12px;border:1px solid var(--line);border-radius:10px;fo
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .toast.err{background:var(--bad)}
 
-@media (max-width:1100px){ main{grid-template-columns:210px minmax(0,1fr) 7px var(--detail,400px)} }
-@media (max-width:860px){
-  body{overflow:auto}
-  main{grid-template-columns:1fr;grid-template-rows:auto 60vh auto}
-  .side{max-height:30vh;border-right:0;border-bottom:1px solid var(--line)}
-  .splitter{display:none}
-  .detail{border-top:1px solid var(--line)}
+/* half-screen and smaller windows. compact: the tables slide over the list
+   instead of taking a column. narrow: one pane at a time, list or record. */
+main{position:relative}
+.side-shade{display:none}
+#backList{display:none}
+main.compact,main.compact.side-closed{grid-template-columns:minmax(0,1fr) 7px min(var(--detail,420px),46vw)}
+main.compact .side{display:block;position:absolute;left:0;top:0;bottom:0;width:min(280px,85vw);z-index:30;background:var(--bg);box-shadow:var(--shadow);transform:translateX(-105%);transition:transform .16s ease;visibility:hidden}
+main.compact.drawer .side{transform:none;visibility:visible}
+main.compact.drawer .side-shade{display:block;position:absolute;inset:0;z-index:29;background:rgba(15,17,28,.18)}
+main.compact.max-list,main.compact.max-detail{grid-template-columns:minmax(0,1fr)}
+main.narrow,main.narrow.side-closed{grid-template-columns:minmax(0,1fr)}
+main.narrow .splitter,main.narrow .detail{display:none}
+main.narrow.nv-detail .detail{display:flex}
+main.narrow.nv-detail .list{display:none}
+main.narrow #maxDetail,main.narrow #maxList{display:none}
+main.narrow #backList{display:inline-flex}
+main.narrow .dtools{padding-left:10px}
+main.narrow .dbody{padding:14px 14px 40px}
+@media (max-width:1180px){
+  .top{gap:8px;padding:8px 10px}
+  .brand .bname{display:none}
+  .folder-pill{max-width:200px}
+  .gsearch{flex:1 1 150px}
+  .top .btn .bl{display:none}
+  .top .btn{padding:0 9px}
+}
+@media (max-width:900px){
+  .folder-pill{max-width:140px}
+  .bfields{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+}
+@media (max-width:560px){
+  .folder-pill{display:none!important}
+  .lrow2 .box{max-width:none}
 }
 </style>
 </head>
@@ -287,7 +323,7 @@ pre.xml{margin:0;padding:12px;border:1px solid var(--line);border-radius:10px;fo
 
 <header class="top">
   <button class="icon-btn" id="sideBtn" title="Hide or show the tables (Ctrl+B)" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
-  <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4a3 3 0 0 1 3 3V14"/></svg></div>XML Explorer</div>
+  <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4a3 3 0 0 1 3 3V14"/></svg></div><span class="bname">XML Explorer</span></div>
   <div class="folder-pill" id="folderPill" title="Change folder" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
     <span id="folderName"></span>
@@ -299,32 +335,34 @@ pre.xml{margin:0;padding:12px;border:1px solid var(--line);border-radius:10px;fo
   </div>
   <div class="grow"></div>
   <button class="btn" id="queryBtn" hidden title="Query every file with SQL, or build a query by picking tables">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Query</button>
-  <button class="btn" id="linksBtn" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="bl">Query</span></button>
+  <button class="btn" id="linksBtn" hidden title="Links between the files">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
-    Links <span class="badge" id="linksBadge"></span></button>
+    <span class="bl">Links</span> <span class="badge" id="linksBadge"></span></button>
   <div style="position:relative" id="allWrap" hidden>
     <button class="btn" id="allBtn" title="Save everything in this folder">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg>Export all</button>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14"/></svg><span class="bl">Export all</span></button>
     <div class="menu" id="allMenu" hidden style="right:0;top:38px">
       <button data-all="xlsx"><b>Everything to Excel</b><span>One sheet per table, with Contents and Links sheets</span></button>
       <button data-all="xml"><b>All files as one XML</b><span>Every file of the folder in one formatted file</span></button>
     </div>
   </div>
-  <a class="btn" href="/viewer" target="_blank" rel="noopener" title="Open one XML file as a tree">Raw XML viewer</a>
+  <a class="btn" href="/viewer" target="_blank" rel="noopener" title="Open one XML file as a tree"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg><span class="bl">Raw XML viewer</span></a>
   <button class="icon-btn" id="themeBtn" title="Light / dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg></button>
 </header>
 
 <main id="main">
   <aside class="side" id="side"></aside>
+  <div class="side-shade" id="sideShade"></div>
   <section class="list">
     <div class="lhead" id="lhead"></div>
     <div class="ghead" id="ghead"></div>
     <div class="vscroll" id="gscroll"><div class="vspacer" id="gspacer"><div class="vrows" id="grows"></div></div></div>
+    <div class="hbar" id="hbar"><div id="hbarIn"></div></div>
   </section>
   <div class="splitter" id="splitter"></div>
   <section class="detail">
-    <div class="dtools"><span class="dt">Record</span><div class="grow"></div>
+    <div class="dtools"><button class="btn sm" id="backList" title="Back to the list (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>List</button><span class="dt">Record</span><div class="grow"></div>
       <button class="icon-btn sm" id="maxDetail" title="Full screen (Esc to go back)"></button></div>
     <div class="dscroll" id="dscroll"><div class="dbody" id="detail"><div class="placeholder">Pick a row to see the record, what is inside it, and what links to it from other files.</div></div></div>
   </section>
@@ -500,10 +538,18 @@ $('side').addEventListener('click', (e) => {
 });
 
 // ---------------- virtual list ----------------
-function VList(scrollEl, spacerEl, rowsEl, rowH, renderRow) {
+// viewport(): the element that scrolls the rows. It is scrollEl itself, or (for the
+// query, where the whole pane scrolls) an outer element; then the visible rows are
+// found from where the rows sit inside it.
+function VList(scrollEl, spacerEl, rowsEl, rowH, renderRow, viewport = () => scrollEl) {
   let count = 0, raf = 0;
+  function win() {
+    const vp = viewport();
+    if (vp === scrollEl) return { vp, st: scrollEl.scrollTop, h: scrollEl.clientHeight };
+    return { vp, st: Math.max(0, vp.getBoundingClientRect().top - spacerEl.getBoundingClientRect().top), h: vp.clientHeight };
+  }
   function render() {
-    const h = scrollEl.clientHeight, st = scrollEl.scrollTop;
+    const { h, st } = win();
     const first = Math.floor(st / rowH), last = Math.min(count, first + Math.ceil(h / rowH) + 2);
     let html = '';
     for (let r = first; r < last; r++) html += renderRow(r);
@@ -515,13 +561,28 @@ function VList(scrollEl, spacerEl, rowsEl, rowH, renderRow) {
   return {
     setCount(c) { count = c; spacerEl.style.height = Math.min(c * rowH, 30000000) + 'px'; render(); },
     render,
-    scrollTo(r) { scrollEl.scrollTop = Math.max(0, r * rowH - scrollEl.clientHeight / 2); render(); },
-    visibleRange() { const f = Math.floor(scrollEl.scrollTop / rowH); return [f, f + Math.ceil(scrollEl.clientHeight / rowH)]; },
+    scrollTo(r) {
+      const { vp, st, h } = win();
+      vp.scrollTop = Math.max(0, vp.scrollTop - st + r * rowH - h / 2); render();
+    },
+    visibleRange() { const { st, h } = win(); const f = Math.floor(st / rowH); return [f, f + Math.ceil(h / rowH)]; },
   };
 }
 const PAGE = 200, ROWH = 31;
-const grid = VList($('gscroll'), $('gspacer'), $('grows'), ROWH, (r) => (S.qmode ? qRow(r) : gridRow(r)));
-$('gscroll').addEventListener('scroll', () => { $('ghead').scrollLeft = $('gscroll').scrollLeft; });
+const listEl = document.querySelector('.list');
+const grid = VList($('gscroll'), $('gspacer'), $('grows'), ROWH, (r) => (S.qmode ? qRow(r) : gridRow(r)), () => (S.qmode ? listEl : $('gscroll')));
+let hsync = false;
+$('gscroll').addEventListener('scroll', () => {
+  $('ghead').scrollLeft = $('gscroll').scrollLeft;
+  if (!hsync) { hsync = true; $('hbar').scrollLeft = $('gscroll').scrollLeft; hsync = false; }
+});
+$('hbar').addEventListener('scroll', () => {
+  if (!hsync) { hsync = true; $('gscroll').scrollLeft = $('hbar').scrollLeft; hsync = false; }
+});
+listEl.addEventListener('scroll', () => { if (S.qmode) grid.render(); }, { passive: true });
+new ResizeObserver(() => { if (S.qmode) grid.render(); }).observe(listEl);
+// the scrollbar under wide query results is as wide as the rows
+new ResizeObserver(() => { $('hbarIn').style.width = $('gspacer').offsetWidth + 'px'; }).observe($('gspacer'));
 
 // ---------------- list ----------------
 // filter: { parent, col, val, norm, text }
@@ -529,7 +590,9 @@ function openList(tname, opts = {}) {
   const t = S.tables.get(tname); if (!t) return;
   S.qmode = false;
   $('queryBtn').classList.remove('on');
-  document.querySelector('.list').classList.remove('qmode');
+  listEl.scrollTop = 0;
+  listEl.classList.remove('qmode');
+  showList();
   S.list = { t: tname, q: opts.q || '', sort: null, dir: 'asc', filter: opts.filter || null, total: 0, pages: new Map(), pending: new Set(), selId: opts.selId || null, gen: (S.list ? S.list.gen : 0) + 1 };
   renderSide();
   renderListHead();
@@ -648,6 +711,7 @@ const qn = (c) => '"' + String(c).replace(/"/g, '""') + '"';
 function openQuery() {
   // the query lives in the list pane: leave record full screen if it is on
   if (mode === 'max-detail') setMode('');
+  showList();
   S.qmode = true;
   $('queryBtn').classList.add('on');
   document.querySelector('.list').classList.add('qmode');
@@ -1033,6 +1097,8 @@ $('allMenu').addEventListener('click', (e) => {
 async function openRecord(t, id, how) {
   // the record pane is hidden while the list is full screen: come back to normal
   if (mode === 'max-list') setMode('');
+  // a narrow window shows one pane at a time: show the record
+  if (nview !== 'detail') { nview = 'detail'; applyLayout(); }
   let rec;
   try { rec = await api('/api/record?' + new URLSearchParams({ t, id })); } catch (e) { toast(e.message, true); return; }
   const me = { t, id, label: rec.label, tl: rec.tableLabel };
@@ -1286,6 +1352,9 @@ async function changeLink(body) {
 // ---------------- layout modes ----------------
 // '' = normal, 'max-list' = the list fills the window, 'max-detail' = the record does
 let mode = '', sideClosed = false;
+// compact (half a screen): the tables slide over the list. narrow: list or record, one at a time.
+const mqCompact = matchMedia('(max-width: 1180px)'), mqNarrow = matchMedia('(max-width: 900px)');
+let drawer = false, nview = 'list';
 try { sideClosed = localStorage.getItem('xe-side') === 'closed'; } catch { /* ignore */ }
 const ICON_MAX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
 const ICON_MIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>';
@@ -1293,23 +1362,35 @@ const ICON_MIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 function keyName(k) { return k === 'text()' ? 'value' : String(k).replace(/\/text\(\)$/, ''); }
 function maxIcon(which) { return mode === 'max-' + which ? ICON_MIN : ICON_MAX; }
 function applyLayout() {
-  const m = $('main');
-  m.classList.toggle('side-closed', sideClosed && !mode);
-  m.classList.toggle('max-list', mode === 'max-list');
-  m.classList.toggle('max-detail', mode === 'max-detail');
-  $('sideBtn').classList.toggle('on', !sideClosed && !mode);
+  const m = $('main'), compact = mqCompact.matches, narrow = mqNarrow.matches;
+  if (!compact) drawer = false;
+  m.classList.toggle('compact', compact);
+  m.classList.toggle('narrow', narrow);
+  m.classList.toggle('drawer', drawer);
+  m.classList.toggle('nv-detail', narrow && nview === 'detail');
+  m.classList.toggle('side-closed', !compact && sideClosed && !mode);
+  // full screen means nothing when only one pane shows anyway
+  m.classList.toggle('max-list', !narrow && mode === 'max-list');
+  m.classList.toggle('max-detail', !narrow && mode === 'max-detail');
+  $('sideBtn').classList.toggle('on', compact ? drawer : !sideClosed && !mode);
   if ($('maxList')) { $('maxList').innerHTML = maxIcon('list'); $('maxList').title = mode === 'max-list' ? 'Back to normal (Esc)' : 'Full screen (Esc to go back)'; }
   $('maxDetail').innerHTML = maxIcon('detail');
   $('maxDetail').title = mode === 'max-detail' ? 'Back to normal (Esc)' : 'Full screen (Esc to go back)';
   grid.render();
 }
 function setMode(m) { mode = m; applyLayout(); }
+function showList() { if (nview !== 'list' || drawer) { nview = 'list'; drawer = false; applyLayout(); } }
 function toggleSide() {
+  if (mqCompact.matches) { drawer = !drawer; applyLayout(); return; }
   if (mode) { mode = ''; sideClosed = false; } else sideClosed = !sideClosed;
   try { localStorage.setItem('xe-side', sideClosed ? 'closed' : 'open'); } catch { /* ignore */ }
   applyLayout();
 }
 $('sideBtn').onclick = toggleSide;
+$('sideShade').onclick = () => { drawer = false; applyLayout(); };
+$('backList').onclick = showList;
+mqCompact.addEventListener('change', applyLayout);
+mqNarrow.addEventListener('change', applyLayout);
 $('maxDetail').onclick = () => setMode(mode === 'max-detail' ? '' : 'max-detail');
 // "up to 4 in one Invoice": how the file was checked to make this a list
 function perParentText(t) {
@@ -1335,8 +1416,11 @@ window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && !$('sideBtn').hidden) { e.preventDefault(); toggleSide(); }
   if (e.key === 'Escape') {
     const open = [...document.querySelectorAll('.overlay:not(#progress)')].filter((o) => !o.hidden);
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
     if (open.length) open.forEach((o) => { o.hidden = true; });
-    else if (mode && document.activeElement.tagName !== 'INPUT') setMode('');
+    else if (drawer) { drawer = false; applyLayout(); }
+    else if (mqNarrow.matches && nview === 'detail' && !typing) showList();
+    else if (mode && !typing) setMode('');
   }
 });
 
