@@ -109,9 +109,15 @@ main.max-detail .dbody{max-width:1100px;margin:0 auto}
 .qb input{width:160px}
 .qb select:focus,.qb input:focus{outline:none;border-color:var(--accent)}
 .qbsql{font:11.5px var(--mono);color:var(--muted)}
-.qbchips{display:flex;flex-wrap:wrap;gap:5px;flex:1;min-width:0;max-height:96px;overflow:auto}
-.qbchips button{height:24px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font-size:12px;color:var(--muted)}
-.qbchips button.on{background:var(--accent-soft);border-color:var(--accent-soft);color:var(--accent);font-weight:600}
+.qbchips{display:flex;flex-wrap:wrap;gap:5px;flex:1;min-width:0}
+.qbgroups{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.qbg{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
+.qbg+.qbg{padding-top:6px;border-top:1px dashed var(--line)}
+.qbgl{font-size:12px;font-weight:650;color:var(--fg);cursor:pointer;margin-right:2px;white-space:nowrap}
+.qbgl:hover{color:var(--accent)}
+.qbgl i{font-style:normal;color:var(--muted);font-weight:500}
+.qbchips button,.qbgroups button{height:24px;padding:0 9px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font-size:12px;color:var(--muted)}
+.qbchips button.on,.qbgroups button.on{background:var(--accent-soft);border-color:var(--accent-soft);color:var(--accent);font-weight:600}
 .qbjoin{border-top:1px dashed var(--line);padding-top:8px;display:flex;flex-direction:column;gap:6px}
 .qbjoin .jt{font-weight:650}
 .qbx{border:0;background:none;color:var(--muted);font-size:15px;width:22px;height:22px;border-radius:6px;line-height:1}
@@ -784,31 +790,57 @@ function defaultFields(t) {
   for (const c of t.cols) { if (f.size >= 4) break; if (c.filled > 0 && !/rowid$/i.test(c.col)) f.add(c.col); }
   return f;
 }
+// A table's fields split by the one-to-one objects stored inside each row
+// (Customer, Customer > Address): '' is the table's own fields.
+function colGroups(t) {
+  const g = groupFields(t.cols.map((c) => ({ ...c })));
+  for (const [k, v] of g) if (!v.length) g.delete(k);
+  return g;
+}
+const objName = (g) => g.split('/').join(' › ');
 function fieldOptions() {
   const B = S.qb, opts = [];
-  const add = (al, t) => t.cols.forEach((c) => opts.push({ v: al + '|' + c.col, text: (al === 'a' ? '' : t.label + ': ') + keyName(c.key) }));
+  const add = (al, t) => {
+    for (const [g, fs] of colGroups(t)) {
+      const grp = g ? (al === 'a' ? '' : t.label + ' › ') + objName(g) : t.label;
+      for (const c of fs) opts.push({ v: al + '|' + c.col, grp, text: keyName(c.name) });
+    }
+  };
   add('a', S.tables.get(B.base));
   B.joins.forEach((j, i) => add(ALIAS[i], S.tables.get(j.table)));
   return opts;
 }
 function chipsHtml(al, t, set) {
-  return `<button data-chip="${al}|*" class="${set ? '' : 'on'}">All fields</button>` +
-    t.cols.map((c) => `<button data-chip="${al}|${esc(c.col)}" class="${set && set.has(c.col) ? 'on' : ''}" title="${esc(c.key)} · SQL name ${esc(c.col)} · ${fmt(c.filled)} filled">${esc(keyName(c.key))}</button>`).join('');
+  let h = `<div class="qbg"><button data-chip="${al}|*" class="${set ? '' : 'on'}">All fields</button></div>`;
+  for (const [g, fs] of colGroups(t)) {
+    const on = fs.filter((c) => !set || set.has(c.col)).length;
+    h += `<div class="qbg"><span class="qbgl" data-chipg="${al}|${esc(g)}" title="${g ? `One ${esc(objName(g))} inside each ${esc(t.label)}. ` : ''}Click to pick all or none of these">${esc(g ? objName(g) : t.label)} <i>${on}/${fs.length}</i></span>` +
+      fs.map((c) => `<button data-chip="${al}|${esc(c.col)}" class="${set && set.has(c.col) ? 'on' : ''}" title="${esc(c.key)} · SQL name ${esc(c.col)} · ${fmt(c.filled)} filled">${esc(keyName(c.name))}</button>`).join('') + '</div>';
+  }
+  return h;
 }
 function renderBuilder() {
   const B = S.qb, base = S.tables.get(B.base);
   const byFile = new Map();
   for (const t of S.st.tables.filter((x) => x.cols.length)) { const f = S.st.files.find((x) => x.id === t.file_id).name; if (!byFile.has(f)) byFile.set(f, []); byFile.get(f).push(t); }
   const fo = fieldOptions();
-  const fieldSel = (attr, cur, blank) => `<select ${attr}>${blank ? `<option value="">${blank}</option>` : ''}${fo.map((o) => `<option value="${esc(o.v)}"${o.v === cur ? ' selected' : ''}>${esc(o.text)}</option>`).join('')}</select>`;
+  const fieldSel = (attr, cur, blank) => {
+    let h = `<select ${attr}>${blank ? `<option value="">${blank}</option>` : ''}`, grp = null;
+    for (const o of fo) {
+      if (o.grp !== grp) { if (grp !== null) h += '</optgroup>'; grp = o.grp; h += `<optgroup label="${esc(grp)}">`; }
+      h += `<option value="${esc(o.v)}"${o.v === cur ? ' selected' : ''}>${esc(o.text)}</option>`;
+    }
+    return h + (grp !== null ? '</optgroup>' : '') + '</select>';
+  };
   const rel = relatedTo(B.base).filter((r) => !B.joins.some((j) => j.kind === r.kind && j.table === r.table && j.link === r.link));
-  let h = `<div class="qbrow"><span class="qbl">From</span><select id="qbBase">${[...byFile].map(([f, ts]) => `<optgroup label="${esc(f)}">${ts.map((t) => `<option value="${esc(t.name)}"${t.name === B.base ? ' selected' : ''}>${esc(tLabel(t))} · ${fmt(t.rows)} rows</option>`).join('')}</optgroup>`).join('')}</select>
+  let h = `<div class="qbrow"><span class="qbl">From</span><select id="qbBase">${[...byFile].map(([f, ts]) => `<optgroup label="${esc(f)}">${ts.map((t) => `<option value="${esc(t.name)}"${t.name === B.base && !B.obj ? ' selected' : ''}>${esc(tLabel(t))} · ${fmt(t.rows)} rows</option>` +
+        [...colGroups(t).keys()].filter((g) => g).map((g) => `<option value="${esc(t.name + '#' + g)}"${t.name === B.base && B.obj === g ? ' selected' : ''}>   ↳ ${esc(objName(g))} · one in each ${esc(t.label)}</option>`).join('')).join('')}</optgroup>`).join('')}</select>
       <span class="qbsql" title="Its name in SQL">${esc(base.name)}</span></div>
-    <div class="qbrow top"><span class="qbl">Fields</span><div class="qbchips">${chipsHtml('a', base, B.fields)}</div></div>`;
+    <div class="qbrow top"><span class="qbl">Fields</span><div class="qbgroups">${chipsHtml('a', base, B.fields)}</div></div>`;
   B.joins.forEach((j, i) => {
     const jt = S.tables.get(j.table), r = relatedTo(B.base).find((x) => x.kind === j.kind && x.table === j.table && x.link === j.link);
     h += `<div class="qbjoin"><div class="qbrow"><span class="qbl">With</span><span class="jt">${esc(jt.label)}</span><span class="muted" style="font-size:12px">${esc(r ? r.text.replace(/^[^,]*,\s*/, '') : '')}</span><span class="qbsql">${esc(jt.name)} ${ALIAS[i]}</span><div class="grow"></div><button class="qbx" data-rmj="${i}" title="Remove">×</button></div>
-      <div class="qbrow top"><span class="qbl"></span><div class="qbchips">${chipsHtml(ALIAS[i], jt, j.fields)}</div></div></div>`;
+      <div class="qbrow top"><span class="qbl"></span><div class="qbgroups">${chipsHtml(ALIAS[i], jt, j.fields)}</div></div></div>`;
   });
   if (rel.length) h += `<div class="qbrow"><span class="qbl">Add</span><select id="qbAdd"><option value="">a related table…</option>${rel.map((r, i) => `<option value="${i}">${esc(r.text)}</option>`).join('')}</select></div>`;
   B.conds.forEach((c, i) => {
@@ -879,6 +911,15 @@ function builderEvent(e) {
       if (col === '*') set = null;
       else { set = new Set(set || []); set.has(col) ? set.delete(col) : set.add(col); if (!set.size) set = null; }
       if (al === 'a') B.fields = set; else j.fields = set;
+    } else if (t.closest('[data-chipg]')) {
+      const [al, g] = t.closest('[data-chipg]').dataset.chipg.split('|');
+      const j = al === 'a' ? null : B.joins[ALIAS.indexOf(al)];
+      const tt = S.tables.get(al === 'a' ? B.base : j.table), cols = (colGroups(tt).get(g) || []).map((c) => c.col);
+      let set = (al === 'a' ? B.fields : j.fields) || new Set(tt.cols.map((c) => c.col));
+      set = new Set(set);
+      if (cols.every((c) => set.has(c))) cols.forEach((c) => set.delete(c)); else cols.forEach((c) => set.add(c));
+      if (!set.size || set.size === tt.cols.length) set = null;
+      if (al === 'a') B.fields = set; else j.fields = set;
     } else if (t.closest('[data-rmj]')) {
       const i = +t.closest('[data-rmj]').dataset.rmj, gone = ALIAS[i];
       B.joins.splice(i, 1);
@@ -891,7 +932,17 @@ function builderEvent(e) {
     else return;
     renderBuilder(); applyBuilder(); return;
   }
-  if (t.id === 'qbBase') { S.qb = newBuilder(t.value); renderBuilder(); applyBuilder(); return; }
+  if (t.id === 'qbBase') {
+    // "Invoice#Customer": the Customer inside each Invoice, with the Invoice's title to tell rows apart
+    const [tn, g] = t.value.split('#');
+    S.qb = newBuilder(tn);
+    if (g) {
+      const tt = S.tables.get(tn);
+      S.qb.obj = g;
+      S.qb.fields = new Set([...(tt.title_col ? [tt.title_col] : []), ...colGroups(tt).get(g).map((c) => c.col)]);
+    }
+    renderBuilder(); applyBuilder(); return;
+  }
   if (t.id === 'qbAdd' && t.value !== '') {
     const r = relatedTo(B.base).filter((x) => !B.joins.some((j) => j.kind === x.kind && j.table === x.table && j.link === x.link))[+t.value];
     B.joins.push({ kind: r.kind, table: r.table, link: r.link, fields: defaultFields(S.tables.get(r.table)) });
@@ -953,7 +1004,7 @@ function showQueryResult() {
   $('gspacer').style.width = total + 'px';
   $('ghead').innerHTML = `<div class="grow-row" style="width:${total + 40}px"><span class="c i">#</span>` + R.vis.map((j) => {
     const c = R.cols[j];
-    return `<span class="c${c.link ? ' lnk' : ''}" data-qsort="${j}" title="${esc(c.name)}${c.link ? ' · opens the ' + esc(c.link.label) : ''}">${esc(c.label)}${R.sortCol === j ? `<i>${R.dir > 0 ? '▲' : '▼'}</i>` : ''}</span>`;
+    return `<span class="c${c.link ? ' lnk' : ''}" data-qsort="${j}" title="${esc(c.name)}${c.link ? ' · opens the ' + esc(c.link.label) : ''}">${esc(keyName(c.label).split("/").join(" › "))}${R.sortCol === j ? `<i>${R.dir > 0 ? '▲' : '▼'}</i>` : ''}</span>`;
   }).join('') + '</div>';
   grid.setCount(R.rows.length);
   updateQueryStatus();
