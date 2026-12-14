@@ -659,21 +659,23 @@ function openQuery() {
 function renderQueryHead() {
   const tables = S.st.tables.filter((t) => t.cols.length);
   $('lhead').innerHTML = `
-    <div class="lrow1"><h2>Query</h2><span class="muted" id="qstatus" style="font-size:12.5px"></span><div class="grow"></div>
+    <div class="lrow1"><h2>Query</h2>
+      <button class="btn primary sm" id="qrun" title="Run (Ctrl+Enter)">Run <span class="kbd">Ctrl+Enter</span></button>
+      <button class="btn sm" id="qsave">Save</button>
       <div class="mwrap"><button class="btn sm" id="qexBtn">Examples ▾</button><div class="menu qmenu" id="qexMenu" hidden></div></div>
       <div class="mwrap"><button class="btn sm" id="qsavedBtn">Saved ▾</button><div class="menu qmenu" id="qsavedMenu" hidden></div></div>
+      <button class="btn sm" id="qexport" title="Every row of the result, in Excel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Export to Excel</button>
+      <div class="grow"></div>
       <button class="icon-btn sm" id="maxList" title="Full screen (Esc to go back)">${maxIcon('list')}</button></div>
-    <div class="qbrow"><a class="qbtoggle" id="qbToggle">${S.qbOpen === false ? '▸ Show the builder' : '▾ Build a query by picking tables and fields'}</a></div>
+    <div class="qbrow"><a class="qbtoggle" id="qbToggle">${S.qbOpen === false ? '▸ Show the builder' : '▾ Hide the builder'}</a><span class="muted" id="qstatus" style="font-size:12.5px;margin-left:auto"></span></div>
     <div class="qb" id="qb"${S.qbOpen === false ? ' hidden' : ''}></div>
     <textarea id="qsql" class="qsql" spellcheck="false" placeholder="SELECT * FROM ${esc(tables.find((t) => !t.is_root)?.name || 'table')} WHERE …">${esc(S.qsql)}</textarea>
-    <div class="lrow2"><button class="btn primary sm" id="qrun">Run <span class="kbd">Ctrl+Enter</span></button><button class="btn sm" id="qsave">Save</button>
-      <span class="muted" style="font-size:12px">Read-only. Click a value or a row to open that record.</span><div class="grow"></div>
-      <button class="btn sm" id="qexport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Export to Excel</button></div>`;
+`;
   const cur = S.list ? S.list.t : (tables.find((t) => !t.is_root) || tables[0]).name;
   if (!S.qb || !S.tables.has(S.qb.base)) S.qb = newBuilder(S.tables.has(cur) ? cur : tables[0].name);
   renderBuilder();
   if (!$('qsql').value.trim()) applyBuilder(true);
-  $('qbToggle').onclick = () => { S.qbOpen = $('qb').hidden; $('qb').hidden = !S.qbOpen; $('qbToggle').textContent = S.qbOpen ? '▾ Build a query by picking tables and fields' : '▸ Show the builder'; };
+  $('qbToggle').onclick = () => setBuilderOpen($('qb').hidden);
   $('qrun').onclick = runQuery;
   $('qsave').onclick = saveQuery;
   $('qexport').onclick = () => {
@@ -844,6 +846,12 @@ $('lhead').addEventListener('click', (e) => { if (S.qmode && e.target.closest('#
 $('lhead').addEventListener('change', (e) => { if (S.qmode && e.target.closest('#qb')) builderEvent(e); });
 $('lhead').addEventListener('input', (e) => { if (S.qmode && e.target.closest('#qb') && e.target.dataset.cv !== undefined) builderEvent(e); });
 $('lhead').addEventListener('keydown', (e) => { if (S.qmode && e.key === 'Enter' && e.target.closest('#qb') && e.target.tagName === 'INPUT') { e.preventDefault(); runQuery(); } });
+function setBuilderOpen(open) {
+  S.qbOpen = open;
+  if (!$('qb')) return;
+  $('qb').hidden = !open;
+  $('qbToggle').textContent = open ? '▾ Hide the builder' : '▸ Show the builder';
+}
 function insertSql(text) {
   const ta = $('qsql'), a = ta.selectionStart, b = ta.selectionEnd;
   ta.value = ta.value.slice(0, a) + text + ta.value.slice(b);
@@ -858,6 +866,7 @@ async function runQuery() {
   try {
     const r = await post('/api/query', { sql });
     S.qr = { ...r, sel: -1, order: null, sortCol: -1, dir: 1, took: Math.round(performance.now() - t0) };
+    if ($('qb') && !$('qb').hidden) setBuilderOpen(false);
     showQueryResult();
   } catch (e) { $('qstatus').innerHTML = `<span class="qerr">${esc(e.message)}</span>`; }
 }
@@ -1022,6 +1031,8 @@ $('allMenu').addEventListener('click', (e) => {
 
 // ---------------- record ----------------
 async function openRecord(t, id, how) {
+  // the record pane is hidden while the list is full screen: come back to normal
+  if (mode === 'max-list') setMode('');
   let rec;
   try { rec = await api('/api/record?' + new URLSearchParams({ t, id })); } catch (e) { toast(e.message, true); return; }
   const me = { t, id, label: rec.label, tl: rec.tableLabel };
