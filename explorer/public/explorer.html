@@ -73,7 +73,7 @@ main.max-detail .side,main.max-detail .splitter,main.max-detail .list{display:no
 main.max-detail .dbody{max-width:1100px;margin:0 auto}
 .icon-btn.sm{width:28px;height:28px;border-radius:8px}
 .icon-btn.sm svg{width:15px;height:15px}
-.icon-btn.on{background:var(--accent-soft);border-color:var(--accent-soft);color:var(--accent)}
+.icon-btn.on,.btn.on{background:var(--accent-soft);border-color:var(--accent-soft);color:var(--accent)}
 .lfacts{font-size:12px;color:var(--muted)}
 .qitem{margin-bottom:12px;border:1px solid var(--line);font-weight:600}
 .qitem svg{width:15px;height:15px;color:var(--accent);flex-shrink:0}
@@ -298,6 +298,8 @@ pre.xml{margin:0;padding:12px;border:1px solid var(--line);border-radius:10px;fo
     <div class="drop" id="gdrop" hidden></div>
   </div>
   <div class="grow"></div>
+  <button class="btn" id="queryBtn" hidden title="Query every file with SQL, or build a query by picking tables">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Query</button>
   <button class="btn" id="linksBtn" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
     Links <span class="badge" id="linksBadge"></span></button>
@@ -408,7 +410,7 @@ async function refresh() {
   if (!st.tables) { showWelcome(); return; }
   S.tables = new Map(st.tables.map((t) => [t.name, t]));
   $('welcome').hidden = true;
-  $('folderPill').hidden = false; $('gsearchWrap').hidden = false; $('linksBtn').hidden = false; $('sideBtn').hidden = false; $('allWrap').hidden = false;
+  $('folderPill').hidden = false; $('gsearchWrap').hidden = false; $('linksBtn').hidden = false; $('queryBtn').hidden = false; $('sideBtn').hidden = false; $('allWrap').hidden = false;
   $('folderName').textContent = st.folder;
   $('folderPill').title = st.folder + ' (click to change)';
   document.title = st.folder.split(/[\\/]/).pop() + ' · XML Explorer';
@@ -526,6 +528,7 @@ $('gscroll').addEventListener('scroll', () => { $('ghead').scrollLeft = $('gscro
 function openList(tname, opts = {}) {
   const t = S.tables.get(tname); if (!t) return;
   S.qmode = false;
+  $('queryBtn').classList.remove('on');
   document.querySelector('.list').classList.remove('qmode');
   S.list = { t: tname, q: opts.q || '', sort: null, dir: 'asc', filter: opts.filter || null, total: 0, pages: new Map(), pending: new Set(), selId: opts.selId || null, gen: (S.list ? S.list.gen : 0) + 1 };
   renderSide();
@@ -643,7 +646,10 @@ $('grows').addEventListener('click', (e) => {
 try { S.qsql = localStorage.getItem('xe-sql') || ''; } catch { S.qsql = ''; }
 const qn = (c) => '"' + String(c).replace(/"/g, '""') + '"';
 function openQuery() {
+  // the query lives in the list pane: leave record full screen if it is on
+  if (mode === 'max-detail') setMode('');
   S.qmode = true;
+  $('queryBtn').classList.add('on');
   document.querySelector('.list').classList.add('qmode');
   renderSide();
   renderQueryHead();
@@ -1208,6 +1214,7 @@ function updateLinksBadge() {
   $('linksBadge').className = 'badge' + (sug ? ' warn' : '');
 }
 $('linksBtn').onclick = () => { renderLinks(); $('linksModal').hidden = false; };
+$('queryBtn').onclick = () => openQuery();
 function tl(name) { const t = S.tables.get(name); return t ? t.label : name; }
 function ck(tname, col) { const t = S.tables.get(tname); const c = t && t.cols.find((x) => x.col === col); return c ? c.key : col; }
 function linkRow(l) {

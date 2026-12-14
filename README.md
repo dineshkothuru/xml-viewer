@@ -53,7 +53,7 @@ Using it:
 - inside a record, a related list with exactly one entry (one Discount, the one Contract
   it points at) shows as a box with its fields; two or more show as a table;
 - the search box at the top searches every table in every file (Ctrl+K);
-- **Query** (top of the left side) has a builder, so you never need to know table names:
+- **Query** (the Query button at the top, or the top of the left side) has a builder, so you never need to know table names:
   pick a table from the list (shown by its own name, such as "Invoice · 30,000 rows"),
   tick its fields, add related tables (the record it sits in, what is inside it, what it
   looks up, what points at it), add conditions (is, contains, greater than, is empty…)
