@@ -798,6 +798,11 @@ function colGroups(t) {
   return g;
 }
 const objName = (g) => g.split('/').join(' › ');
+const INDENT = '\u00a0\u00a0\u00a0';
+// the record a table sits in (Invoice for Discount), if that is a table of records
+function parentTable(t) { const p = t.parent && S.tables.get(t.parent); return p && !p.is_root ? p : null; }
+function tableDepth(t) { let d = 0; for (let p = parentTable(t); p; p = parentTable(p)) d++; return d; }
+function insideText(t) { const p = parentTable(t); return p ? ` · inside ${p.label}, up to ${fmt(t.max_per)} each` : ''; }
 function fieldOptions() {
   const B = S.qb, opts = [];
   const add = (al, t) => {
@@ -833,8 +838,8 @@ function renderBuilder() {
     return h + (grp !== null ? '</optgroup>' : '') + '</select>';
   };
   const rel = relatedTo(B.base).filter((r) => !B.joins.some((j) => j.kind === r.kind && j.table === r.table && j.link === r.link));
-  let h = `<div class="qbrow"><span class="qbl">From</span><select id="qbBase">${[...byFile].map(([f, ts]) => `<optgroup label="${esc(f)}">${ts.map((t) => `<option value="${esc(t.name)}"${t.name === B.base && !B.obj ? ' selected' : ''}>${esc(tLabel(t))} · ${fmt(t.rows)} rows</option>` +
-        [...colGroups(t).keys()].filter((g) => g).map((g) => `<option value="${esc(t.name + '#' + g)}"${t.name === B.base && B.obj === g ? ' selected' : ''}>   ↳ ${esc(objName(g))} · one in each ${esc(t.label)}</option>`).join('')).join('')}</optgroup>`).join('')}</select>
+  let h = `<div class="qbrow"><span class="qbl">From</span><select id="qbBase">${[...byFile].map(([f, ts]) => `<optgroup label="${esc(f)}">${ts.map((t) => `<option value="${esc(t.name)}"${t.name === B.base && !B.obj ? ' selected' : ''}>${INDENT.repeat(tableDepth(t))}${esc(tLabel(t))}${insideText(t)} · ${fmt(t.rows)} rows</option>` +
+        [...colGroups(t).keys()].filter((g) => g).map((g) => `<option value="${esc(t.name + '#' + g)}"${t.name === B.base && B.obj === g ? ' selected' : ''}>${INDENT.repeat(tableDepth(t) + 1)}↳ ${esc(objName(g))} · one in each ${esc(t.label)}</option>`).join('')).join('')}</optgroup>`).join('')}</select>
       <span class="qbsql" title="Its name in SQL">${esc(base.name)}</span></div>
     <div class="qbrow top"><span class="qbl">Fields</span><div class="qbgroups">${chipsHtml('a', base, B.fields)}</div></div>`;
   B.joins.forEach((j, i) => {
@@ -876,7 +881,10 @@ function buildSql() {
       on = l.normalized ? `${al}.${qn(theirs + '__n')} = a.${qn(mine + '__n')}` : `${al}.${qn(theirs)} = a.${qn(mine)}`;
     }
     joins.push(`LEFT JOIN ${jt.name} ${al} ON ${on}`);
-    for (const c of jt.cols) if (!j.fields || j.fields.has(c.col)) sel.push(`${al}.${qn(c.col)} AS ${qn(jt.label + ' ' + keyName(c.key))}`);
+    // the record it sits in reads first (Invoice No, then the Discount's own fields)
+    const mine = [];
+    for (const c of jt.cols) if (!j.fields || j.fields.has(c.col)) mine.push(`${al}.${qn(c.col)} AS ${qn(jt.label + ' ' + keyName(c.key))}`);
+    if (j.kind === 'parent') sel.unshift(...mine); else sel.push(...mine);
   });
   for (const c of B.conds) {
     if (!c.f) continue;
@@ -940,6 +948,11 @@ function builderEvent(e) {
       const tt = S.tables.get(tn);
       S.qb.obj = g;
       S.qb.fields = new Set([...(tt.title_col ? [tt.title_col] : []), ...colGroups(tt).get(g).map((c) => c.col)]);
+    } else {
+      // a table inside another (Discount inside Invoice): each row with the key of the record
+      // it sits in, so the rows can be told apart and opened
+      const p = parentTable(S.tables.get(tn));
+      if (p) S.qb.joins.push({ kind: 'parent', table: p.name, link: undefined, fields: new Set([p.title_col || p.cols[0].col]) });
     }
     renderBuilder(); applyBuilder(); return;
   }
